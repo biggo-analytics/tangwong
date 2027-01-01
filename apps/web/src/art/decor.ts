@@ -973,7 +973,6 @@ export const DECOR_CATS: Record<DecorCat, string> = {
   pet: 'ของสัตว์เลี้ยง',
   fence: 'รั้วและประตู',
 };
-export const DECOR_CREDIT = 'ภาพของแต่งบ้าน: LimeZu (limezu.itch.io)';
 
 /** Items nobody can place any more (pieces already placed still draw). */
 const RETIRED: ReadonlySet<string> = new Set(['legacy-fan']);

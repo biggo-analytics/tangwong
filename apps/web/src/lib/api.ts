@@ -410,6 +410,8 @@ export const api = {
   /** Give a role to a member or take it off (owner, or a holder of the assign permission). */
   /** The owner starts the house's GitHub link (ADR 0040): where to sign in, and where to install the app. */
   githubStart: (id: string) => req<{ url: string; install?: string }>('POST', `${h(id)}/github/start`),
+  /** Test servers only (`GhState.sample`): made-up news for a repository of the house. */
+  githubSample: (id: string, repo: string) => req('POST', `${h(id)}/github/fake-news`, { repo, part: 'sample' }),
   setMemberRole: (id: string, uid: string, role: string, on: boolean) =>
     req('POST', `${h(id)}/members/${uid}/roles`, { role, on }),
   ice: (id: string) => req<{ iceServers: RTCIceServer[] }>('GET', `${h(id)}/ice`).then((r) => r.iceServers),

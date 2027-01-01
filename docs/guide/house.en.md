@@ -10,6 +10,10 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 
 ## Move and look around
 
+- **Open from:** The map of the house, as soon as you are inside
+- **What it does:** Walk, run, zoom, look at other rooms and use what is in front of you
+- **Who can use it:** Everyone · every plan
+
 | What you want                        | On a computer                                                       | On a phone or tablet                                          |
 | ------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------- |
 | Walk                                 | **WASD** or the arrow keys, or click the floor                      | Tap the floor, or use the joystick at the bottom left         |
@@ -29,6 +33,11 @@ when you come near and close when nobody is there.
 
 ## Three views of the house
 
+- **Open from:** The **มุมมองบ้าน** (house view) button at the top left of the map
+- **What it does:** Switch between the 2D map, the simple view and the 3D office
+- **Who can use it:** Everyone · every plan
+- **Limits:** Some things work on the 2D map only
+
 The picker **มุมมองบ้าน** (house view) at the top left has three choices. Change it at any time without leaving the house.
 It counts for your device only, so friends can use different views in the same house.
 
@@ -47,6 +56,10 @@ It counts for your device only, so friends can use different views in the same h
   or end a private talk in this view, the app turns off the microphone, the camera and screen sharing.
 
 ## See who is in which room
+
+- **Open from:** The side panel, heading **ห้อง** (rooms); the **ห้อง** button of the main menu opens it, ☰ on a phone
+- **What it does:** See who is where, walk to a room and set how people inside hear each other
+- **Who can use it:** Everyone can look and walk · the room sound needs the right **สร้างและปรับห้อง** (build and change rooms), or owning the private room · every plan
 
 The side panel has the heading **ห้อง** (rooms), with **ห้องรวม** (shared rooms), **พื้นที่ข้างบ้าน** (the area beside the
 house) and **ห้องส่วนตัว** (private rooms). Under each room are the names of the people inside. Members who do not have the
@@ -68,10 +81,20 @@ People with the right **สร้างและปรับห้อง** (buil
 
 ## Private rooms
 
+- **Open from:** Press a private room on the map, or its name under **ห้องส่วนตัว** (private rooms) in the side panel
+- **What it does:** Have a room of your own with a lock and a name plate
+- **Who can use it:** Everyone · every plan
+- **Limits:** One room per person, and only ready-made private rooms
+
 A private room can have one owner, a lock and a name plate at the door. These rooms come only from the ready-made rooms
 called “ห้องส่วนตัว”. A room that you draw yourself is always a shared room.
 
 ### Claim a room
+
+- **Open from:** Press a free room, then **จอง** (claim) and **ยืนยันจอง** (confirm the claim)
+- **What it does:** Claim, lock, name, decorate and give up your own room
+- **Who can use it:** Every member · every plan
+- **Limits:** One room per person; the plate holds 24 characters
 
 1. Press a room with the plate “ว่าง · ให้จอง” (vacant) on the map, or press its name in the side panel.
 2. Press **จอง** (claim), then **ยืนยันจอง** (confirm).
@@ -83,7 +106,7 @@ The owner of a room can:
 
 - **ล็อก** (lock) and **ปลดล็อก** (unlock) it. Nobody else can, not even the owner of the house.
 - **ตั้งชื่อป้าย** (name the plate), up to 24 characters. An empty plate shows “ห้องของ” (room of) and your name.
-- Decorate the room without the right to decorate the house. Open **กิจกรรม → บ้าน → แต่งห้องของฉัน** (activities, house,
+- Decorate the room without the right to decorate the house. Open **เล่น → กิจกรรม → บ้าน → แต่งห้องของฉัน** (activities, house,
   decorate my room) to change the floor and wall or to arrange furniture. The size and the name of the room stay.
 - **ยกห้องให้…** (give the room to…). The friend must accept within 10 minutes.
 - **ปล่อยห้อง** (release the room). It becomes vacant and unlocked, and the furniture stays.
@@ -91,6 +114,11 @@ The owner of a room can:
 If you leave this house for good, your room and your desk become vacant at once.
 
 ### Knock
+
+- **Open from:** Walk to a locked room and press **เคาะประตู** (knock)
+- **What it does:** Ask the owner of the room to let you in
+- **Who can use it:** Everyone · every plan
+- **Limits:** The owner has 60 seconds to answer; a yes lets you in once within 5 minutes
 
 Walk to a locked room, then press **เคาะประตู** (knock) or **ไว้ทีหลัง** (later).
 
@@ -106,11 +134,20 @@ At a locked meeting room, anybody inside can answer. See [Meetings](meetings.en.
 
 ### What helpers may do with the rooms of others
 
+- **Open from:** Press the room on the map or its name in the side panel
+- **What it does:** Give a free room to somebody, change or take back an owned one
+- **Who can use it:** The right **สร้างและปรับห้อง** · for an owned room only the house owner, or that right together with **เห็นห้องแชทลับทุกห้อง** (see every secret chat room) · every plan
+
 A person with the right **สร้างและปรับห้อง** can give a vacant room to anybody at once. A room that has an owner can be
 changed or taken back only by the owner of the house, and by a person who has both **สร้างและปรับห้อง** and
 **เห็นห้องแชทลับทุกห้อง** (see every private chat room).
 
 ## Desks
+
+- **Open from:** Press an office chair or desk on the map
+- **What it does:** Sit and work, claim a desk of your own and give it up
+- **Who can use it:** Everyone · moving other people’s desks needs the right **ดูแลโต๊ะทำงาน** (look after desks) · every plan
+- **Limits:** One claimed desk per person
 
 A desk is an office chair with a table right in front of it. Press the chair or the table to open the card “โต๊ะที่ …”
 (desk number).
@@ -126,6 +163,11 @@ A desk is an office chair with a table right in front of it. Press the chair or 
 
 ### Notes and messages at a desk
 
+- **Open from:** Press a desk that has an owner, then **โน้ตบนโต๊ะ** (notes on the desk) or **ฝากข้อความที่โต๊ะ** (leave a message at the desk)
+- **What it does:** Stick notes for everybody or for yourself, and send the owner a private message
+- **Who can use it:** Everyone · every plan
+- **Limits:** 200 characters a note, 300 a message
+
 A desk with an owner takes notes. Press **โน้ตบนโต๊ะ** (notes on the desk) and choose a tab:
 
 - **ทุกคนเห็น** (everybody sees): up to 10 notes for each desk. Turn on **แสดงบนแผนที่** (show on the map) to keep one note in
@@ -140,11 +182,21 @@ You can attach work from the standup. The receiver sees **ฝากที่โ�
 
 ### Decorate a desk
 
+- **Open from:** Press your desk, then **แต่งโต๊ะ** (decorate the desk)
+- **What it does:** Place, move, flip, copy and remove things on it
+- **Who can use it:** The owner of the desk, no decorating right needed · every plan
+- **Limits:** 40 things per desk
+
 Press **แต่งโต๊ะ** (decorate the desk), choose a piece from the five tabs and click on the desk to place it. Drag a piece to
 move it, or select it and use **กลับด้าน** (flip), **ย้าย** (move), **ทำสำเนา** (copy) or **ลบ** (delete). Press **เสร็จ** (done)
 at the end. A desk holds 40 pieces. The owner of the desk needs no right to decorate the house.
 
 ## Build rooms
+
+- **Open from:** Side panel, **จัดการ → สร้างห้อง** (manage, build rooms) next to the heading **ห้อง**
+- **What it does:** Add land, place ready-made rooms or draw your own, lay paths, move and delete
+- **Who can use it:** The right **สร้างและปรับห้อง** · every plan
+- **Limits:** On the 2D map; the maximums are in [the table below](#what-one-house-can-hold)
 
 You need the right **สร้างและปรับห้อง**. Open **จัดการ → สร้างห้อง** (manage, build rooms) beside the heading **ห้อง** in the
 side panel.
@@ -179,6 +231,13 @@ kitchens and space rooms. What a meeting room does is in the guide to [meetings]
 
 ### Undo
 
+- **Open from:** The **ลบ** (delete) tool of room building, or the **เลิกลบ** and **เลิกวาง** (undo delete, undo placing) buttons that appear after the action
+- **What it does:** Bring back a deleted room and undo a plan you just placed
+- **Who can use it:** The right **สร้างและปรับห้อง** · every plan
+- **Limits:** Rooms come back within 24 hours; removed land cannot be undone
+
+<!-- -->
+
 - A deleted room can come back for 24 hours. The button **เลิกลบ** (undo delete) stays for 30 seconds. After that, choose
   the tool **ลบ** and press **กู้คืน** (restore) under **ห้องที่ลบไปแล้ว** (deleted rooms). The room returns to its place
   with everything inside.
@@ -191,6 +250,11 @@ kitchens and space rooms. What a meeting room does is in the guide to [meetings]
 
 ## Decorate
 
+- **Open from:** Side panel, **จัดการ → แต่งบ้าน** (manage, decorate) next to the heading **ห้อง**
+- **What it does:** Search, place, rotate, move and delete things
+- **Who can use it:** The right **แต่งบ้าน** (decorate) · owners of private rooms may decorate their own · every plan
+- **Limits:** On the 2D map; 300 things
+
 You need the right **แต่งบ้าน** (decorate). Open **จัดการ → แต่งบ้าน**. The owner of a private room can decorate that room only.
 
 1. Search in Thai or English, or choose one of 38 categories. **ใช้ล่าสุด** (used lately) keeps what you used last. **ตัวกรอง**
@@ -199,6 +263,16 @@ You need the right **แต่งบ้าน** (decorate). Open **จัดก�
 3. Press a placed piece for the bar with **หมุน** (turn), **กลับด้าน** (flip), **ไว้หน้า** (to the front), **ไว้หลัง** (to the back),
    **ย้าย** (move), **ทำสำเนา** (copy) and **ลบ** (delete), or drag it to move it.
 4. Press **เสร็จ** (done).
+
+A piece may block the way, but you are warned. After you place, move, turn, stretch or copy one, if a door or a seat can no
+longer be reached, the map hatches the floor that is cut off in red, draws the lost way as a dashed line and crosses out that
+door or seat. There are two choices:
+
+- **ย้ายไปที่ว่างใกล้สุด** (move to the nearest free spot) moves the piece to the closest spot that closes nothing more. If there
+  is none nearby, you are asked to move it yourself.
+- **ปล่อยไว้** (leave it) keeps it where it is.
+
+Only what that drop closed is reported. A place that could not be reached before is not reported again.
 
 | Key                  | What it does                                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -216,6 +290,10 @@ You need the right **แต่งบ้าน** (decorate). Open **จัดก�
 - A board game set from the category **เกมกระดาน** (board games) brings its own game table. See [Play together](play.en.md).
 
 ### Things that work
+
+- **Open from:** Walk up to a thing and press **E**, or tap it in the bar of things you can use here
+- **What it does:** Sit, sleep, switch lights, open the board and use other things
+- **Who can use it:** Everyone · every plan
 
 Walk up to a thing and press **E**. Tags in the catalogue say what a piece can do, for example **นั่งได้** (you can sit),
 **นอนได้** (you can sleep), **เปิดไฟได้** (it lights up) or **เปิดบอร์ด** (it opens the board).
@@ -236,19 +314,30 @@ Some trees grow by themselves for 3 days until they are full size. For others yo
 
 ## Theme, day and night, and weather
 
+- **Open from:** Theme at **สมาชิก → ตั้งค่าบ้าน → ธีมบ้าน** (members, house settings, theme) · day and night at the sun or moon button at the top right · weather at **เล่น → กิจกรรม → บ้าน → อากาศ**
+- **What it does:** Change the look of the house, the light on your device and the weather
+- **Who can use it:** Theme: owner or co-owner · weather: the right **แต่งบ้าน** · day and night: everyone · every plan
+
+<!-- -->
+
 - **ธีมบ้าน** (house theme): **ดั้งเดิม** (classic), **ป่าสน** (pine forest), **ริมทะเล** (seaside) and **สวนดอกไม้** (flower
   garden). The owner and co-owners change it in **สมาชิก → ตั้งค่าบ้าน → ธีมบ้าน** and press **ใช้ธีมนี้กับทั้งบ้าน** (use this
   theme for the whole house). The colours of the menus change for everybody. Floors and walls of rooms that you built stay.
 - **Day and night**: press the sun or moon button at the top right. It counts for your device only. To follow the device,
   choose so in **ตั้งค่า** (settings) on the home page.
-- **อากาศ** (weather): open **กิจกรรม → บ้าน → อากาศ** and choose clear sky, rain, a thunderstorm or wind. A person with the
+- **อากาศ** (weather): open **เล่น → กิจกรรม → บ้าน → อากาศ** and choose clear sky, rain, a thunderstorm or wind. A person with the
   right **แต่งบ้าน** chooses for the whole house. Everybody can turn off the picture or the sound of rain for themselves.
 - **Festivals** are in [House festivals](../festivals.en.md).
 
 ## The floors of the house
 
+- **Open from:** **เล่น → กิจกรรม → บ้าน → ลิฟต์และบันได** (play, activities, house, lift and stairs)
+- **What it does:** Go to the second floor, the roof or the back garden
+- **Who can use it:** Everyone · every plan
+- **Limits:** You hear only people on your floor
+
 Every house has **ชั้น 1 · บ้านหลัก** (floor 1, the main house), **ชั้น 2 · ห้องนั่งเล่น** (floor 2, the living room), **ดาดฟ้า**
-(the rooftop) and **สวนหลังบ้าน** (the backyard). Open **กิจกรรม → บ้าน → ลิฟต์และบันได** (lift and stairs) and choose a floor.
+(the rooftop) and **สวนหลังบ้าน** (the backyard). Open **เล่น → กิจกรรม → บ้าน → ลิฟต์และบันได** (lift and stairs) and choose a floor.
 The list says how many people are on each.
 
 People on one floor hear everybody on that floor and nobody on the others. While you are on another floor, the map has the
@@ -256,10 +345,20 @@ buttons **ลิฟต์** (lift), **ขึ้นดาดฟ้า** (up to th
 
 ## An area beside the house
 
+- **Open from:** The house button at the top right of the map
+- **What it does:** Walk to a second map, such as a vegetable garden or a play yard
+- **Who can use it:** Everyone can visit · only the house owner adds, decorates and deletes · every plan
+- **Limits:** One area per house
+
 An area is a second map that you reach through a gate in the fence, for example a vegetable garden or a playground. A house
 can have one area. Only the owner of the house can add, rename, decorate and delete it. A co-owner cannot.
 
 ### Add an area
+
+- **Open from:** The house button → **เพิ่มพื้นที่ใหม่** (add a new area)
+- **What it does:** Choose a starting layout, name, size, floor and gate
+- **Who can use it:** House owner only · every plan
+- **Limits:** Names up to 20 characters, 400 things inside
 
 1. Press the house button at the top right, then **เพิ่มพื้นที่ใหม่** (add a new area).
 2. At **เริ่มจาก** (start from), choose a vegetable garden, a driving yard, a playground, a front yard, a garden or open
@@ -271,6 +370,11 @@ can have one area. Only the owner of the house can add, rename, decorate and del
 In the area, the owner of the house presses **จัดการ → แต่งพื้นที่นี้** (decorate this area) to place up to 400 pieces.
 
 ### Go there and back
+
+- **Open from:** Walk through the gate, or press **ไป** (go) in the window **พื้นที่ของบ้าน** (areas of the house)
+- **What it does:** Cross to the area and come back with **กลับบ้าน** (back home)
+- **Who can use it:** Everyone · every plan
+- **Limits:** Leave decorating and get out of the car first
 
 Walk through the gate with the name sign, or press **ไป** (go) in the window **พื้นที่ของบ้าน** (areas of the house). Come back
 through the same gate or with **กลับบ้าน** (go home). It works on the 2D map and in 3D. Finish decorating and leave your car
@@ -284,11 +388,21 @@ first.
 
 ### Delete it and bring it back
 
+- **Open from:** The bin button in the window **พื้นที่ของบ้าน**
+- **What it does:** Delete the area and restore it from **ลบไปแล้ว** (deleted)
+- **Who can use it:** House owner only · every plan
+- **Limits:** Restore within 7 days
+
 Press the bin in the window **พื้นที่ของบ้าน**. People inside come back to the house. The deleted area waits under
 **ลบไปแล้ว** (deleted). **กู้คืน** (restore) brings it back with everything inside for 7 days. If the house has an area already,
 delete that one before you add or restore another.
 
 ## Your character and outfits
+
+- **Open from:** Your face button on the control bar → **แต่งตัวละคร · เปลี่ยนชื่อ** (change character and name) · the wardrobe at **เล่น → กิจกรรม → บ้าน → ตู้เสื้อผ้า**
+- **What it does:** Change your look and name, and keep outfits to switch between
+- **Who can use it:** Everyone · every plan
+- **Limits:** The wardrobe holds 5 outfits per house
 
 Press the status button (your face in the control bar) and choose **แต่งตัวละคร · เปลี่ยนชื่อ** (dress the character, change
 the name).
@@ -298,10 +412,16 @@ the name).
   200 kinds of hair, 132 outfits and 84 accessories.
 - Press the arrows of **หมุนดู** (turn around) to see all sides, then **บันทึก** (save).
 
-**กิจกรรม → บ้าน → ตู้เสื้อผ้า** (wardrobe) keeps five outfits for each house, for example for home, work or a meeting. Only
+**เล่น → กิจกรรม → บ้าน → ตู้เสื้อผ้า** (wardrobe) keeps five outfits for each house, for example for home, work or a meeting. Only
 you see it. When you press **สวม** (wear), your character changes in every house you belong to.
 
 ## The map on a phone
+
+- **Open from:** Open the house on a phone or tablet
+- **What it does:** Use the touch controls, open activities with the star button and save battery
+- **Who can use it:** Everyone · every plan
+
+<!-- -->
 
 - The control bar keeps the buttons that you use most. The others are in **อื่น ๆ** (more).
 - The categories for decorating are a grid. Tap one to open it.

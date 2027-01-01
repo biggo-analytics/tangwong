@@ -14,6 +14,11 @@ also be shown in English (see [Settings for the screen](#settings-for-the-screen
 
 ### Enter a name and choose a look
 
+- **Open from:** The TangWong site → **เริ่มใช้งานฟรี** (start for free)
+- **What it does:** Set a name and a character without signing up
+- **Who can use it:** Anyone
+- **Limits:** Names up to 24 characters
+
 1. Open <https://tangwong.biggo-analytics.dev> on a computer, a phone or a tablet, and press **เริ่มใช้งานฟรี** (start for
    free).
 2. Enter your nickname in **ชื่อที่เพื่อนเรียก**, up to 24 characters.
@@ -25,6 +30,11 @@ You do not need an account. This browser remembers you with a cookie. If you wan
 [link an account](#use-the-same-house-on-another-device). You can always change your name and look later.
 
 ### Make a house
+
+- **Open from:** Home page → **สร้างบ้านใหม่** (new house)
+- **What it does:** Choose a layout and own the house
+- **Who can use it:** Anyone
+- **Limits:** Names up to 40 characters
 
 1. Press **สร้างบ้านใหม่** (create a house), enter a name of up to 40 characters, and press **ต่อไป** (next).
 2. Choose a plan. Press **ดูผัง** (see the plan) for a bigger picture with the names of the rooms.
@@ -43,11 +53,27 @@ The plan is only a start. You can [change, move or add rooms](house.en.md#build-
 
 ### Enter the house of a friend
 
+- **Open from:** The invitation link a friend sends
+- **What it does:** Join the house under a nickname
+- **Who can use it:** Anyone with the link
+- **Limits:** The house plan limits members
+
 Open the link that your friend sent. If you are new to TangWong, enter a name, choose a look, and press **เข้าบ้าน**
 (continue). You do not have to make your own house first. If you are on the home page already, press **เข้าด้วยลิงก์ชวน**
 (join with a link), paste the link, and press **เข้าบ้าน** (join house).
 
+### Choose where to start (ตัวเลือกตอนเข้าบ้าน)
+
+- **Open from:** The home page and the invitation page, under “เข้าบ้านแล้วอยากทำอะไร?” (what do you want to do first?)
+- **What it does:** Pick **สำรวจบ้าน** (explore), **คุยกับเพื่อน** (chat), **ประชุม** (meet), **ดูงานของฉัน** (my work) or **เล่นเกม** (play) and the app takes you there
+- **Who can use it:** Everyone · every plan
+- **Limits:** For that entry only; a link somebody sent you comes first
+
 ### Walk and talk
+
+- **Open from:** The map and the **ไมค์** button on the control bar
+- **What it does:** Walk up to each other and talk
+- **Who can use it:** Everyone · every plan
 
 1. Click the floor or press **WASD** to walk. On a phone, tap the floor or use the joystick at the bottom left.
 2. Press **ไมค์** (microphone) in the control bar at the bottom, and allow the browser to use it.
@@ -59,6 +85,10 @@ If you do not hear each other, read
 [When you cannot hear each other](talk-and-chat.en.md#when-you-cannot-hear-each-other).
 
 ### Invite a friend
+
+- **Open from:** The **ชวน** (invite) button in the side panel
+- **What it does:** Send an invitation link
+- **Who can use it:** Every member · every plan
 
 1. Press **ชวน** (invite) beside the name of the house in the side panel, or **อื่น ๆ → ชวนเพื่อนเข้าบ้าน** (more, invite
    friends).
@@ -170,6 +200,7 @@ The shortcuts go by the position of the key, so they also work while the keyboar
 | [Meetings](meetings.en.md)                  | How to hold a meeting and a daily standup, where the transcript and the summary are, and how they reach Slack and the task cards                |
 | [The calendar of the house](calendar.en.md) | How to see the schedule of the whole house, make and answer appointments, find a time that suits everybody, and see it all in Google Calendar   |
 | [Task boards](task-boards.en.md)            | How to use boards, cards, sprints and the calendar, how to let rules do the work, and how to bring a board over from Trello                     |
+| [Team space](team-space.en.md)              | The 28 tools of a project room: where to open them, who may use them and on which plan                                                          |
 | [Play together](play.en.md)                 | Which games there are, where chips come from, and how activities, fight mode, cars, poses and the house journal work                            |
 | [For house owners](house-owner.en.md)       | Who may do what, and how to name co-owners, handle leave requests, choose a plan, and hand over or delete the house                             |
 | [Get the app](apps.en.md)                   | How to use it on a Mac, iPhone, Android and Windows, which devices get notifications, and how to give an AI access to a house                   |
@@ -187,6 +218,11 @@ The shortcuts go by the position of the key, so they also work while the keyboar
 
 ## Use the same house on another device
 
+- **Open from:** Home page → your name → **บัญชีของฉัน** (my account)
+- **What it does:** Link an account and sign in elsewhere
+- **Who can use it:** Everyone · every plan
+- **Limits:** Only the providers the operator switched on
+
 Without a linked account, the app knows you only in the browser that you use now. If you clear its cookies, you cannot come
 back to your houses as the same person.
 
@@ -202,11 +238,21 @@ that device closes at once.
 
 ## Settings for the screen
 
+- **Open from:** The **ตั้งค่า** (settings) button on the home page
+- **What it does:** Choose language, colour theme and the starting view
+- **Who can use it:** Everyone, per device
+
 The button **ตั้งค่า** (settings) on the home page has three choices: the language, the colours (**ตามระบบ** follows the system,
 **กลางวัน** is light, **กลางคืน** is dark), and the view that a house opens with. The browser keeps them for this device. English
 covers the pages outside a house, except the privacy policy. Inside a house, nearly everything is in Thai.
 
 ## Get help, report a problem and see what is new
+
+- **Open from:** **วิธีเล่น** (how to play) at the bottom of the side panel, and **อื่น ๆ** (more)
+- **What it does:** Tour, help, problem reports and what is new
+- **Who can use it:** Everyone · every plan
+
+<!-- -->
 
 - **The tour** starts by itself the first time you open the 2D map on a device. It has five steps, and you can press **ข้าม**
   (skip). To see it again, open **อื่น ๆ → เพิ่มเติม → ดูทัวร์แนะนำอีกครั้ง** (more, more options, see the tour again).
@@ -215,8 +261,9 @@ covers the pages outside a house, except the privacy policy. Inside a house, nea
 - **แจ้งปัญหาหรือเสนอไอเดีย** (report a problem or suggest an idea) is at **อื่น ๆ → แจ้ง/เสนอ**, and on the home page. Choose a
   category, write up to 600 characters, and add up to 3 pictures. The tab **เรื่องที่ฉันแจ้ง** (my reports) shows the state and
   the answer of the team. A report is kept for 30 days at most. Do not send passwords, invitation links or private data.
-- **มีอะไรใหม่** (what is new) at **อื่น ๆ → มีอะไรใหม่**, or <https://tangwong.biggo-analytics.dev/updates>, tells what was added
-  each day and how to use it. You can filter it by kind and month, and search it.
+- **มีอะไรใหม่** (what is new) at **อื่น ๆ → มีอะไรใหม่**, or <https://tangwong.biggo-analytics.dev/updates>, sums up what was
+  added, improved and fixed each day. Press a headline to read how to use it, or **อ่านครบ** (read all) for the whole day.
+  The tab **ทุกเรื่อง** (every update) shows everything in full. You can filter both by kind and month, and search them.
 - The bar **มีเวอร์ชันใหม่** (a new version is out) appears when there is a newer version than the one you have open. Press
   **โหลดใหม่** (reload) when it suits you.
 - **ความเป็นส่วนตัว** (privacy) in **อื่น ๆ** says what the app stores, for how long, and how to delete it.

@@ -1,5 +1,10 @@
 /* Keep the welcome palette and pixel garden on the public history page. */
 .updates.lobby {
+  /* One square for each entry of a day. Near the theme's purple, green and orange, and checked so that neighbours stay
+     apart for colour-blind readers, which the theme's own green and red do not. */
+  --new: #4a4fe0;
+  --improved: #1a7f43;
+  --fixed: #ef8a3c;
   height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
@@ -7,6 +12,11 @@
   color: var(--ink);
   font: 16px / 1.6 var(--f-body);
   overflow-wrap: anywhere;
+}
+:root[data-mode="night"] .updates.lobby {
+  --new: #7a7ff5;
+  --improved: #3aaf65;
+  --fixed: #b64e10;
 }
 .updates .news-wrap {
   width: min(92%, 970px);
@@ -65,9 +75,43 @@
   font: 700 clamp(32px, 5.4vw, 50px) / 1.25 var(--f-display);
   letter-spacing: -0.02em;
 }
+.updates h1:focus {
+  outline: none;
+}
 .updates .news-hero p {
   margin-top: 6px;
   font-weight: 600;
+}
+.updates .news-tabs {
+  display: flex;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  margin-bottom: 16px;
+  padding: 4px;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: 0 3px var(--edge);
+}
+.updates .news-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 20px;
+  border-radius: 10px;
+  font: 600 16px / 1.5 var(--f-display);
+  color: var(--ink-2);
+}
+.updates .news-tabs button:hover {
+  color: var(--ink);
+  background: var(--card-2);
+}
+.updates .news-tabs button[aria-selected="true"] {
+  color: var(--purple);
+  background: var(--accent-soft);
 }
 .updates .news-controls fieldset {
   padding: 0;
@@ -93,9 +137,13 @@
   font-weight: 600;
   color: var(--ink);
 }
-.updates .news-controls :is(button, select):hover,
-.updates .news-controls label:focus-within {
+.updates .news-controls :is(button, select):hover {
   border-color: var(--purple);
+}
+/* the whole field is the one that is in use, not only the line in it */
+.updates .news-controls label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .updates .news-controls button[aria-pressed="true"] {
   color: var(--accent-ink);
@@ -115,6 +163,7 @@
   color: var(--ink);
   font: inherit;
   background: transparent;
+  outline: none;
   width: 100%;
 }
 .updates .news-info {
@@ -130,41 +179,193 @@
 }
 .updates .news-day {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: 228px minmax(0, 1fr);
   gap: 18px;
   padding: 12px 0 16px;
 }
-.updates h2 {
-  font: 600 19px / 1.5 var(--f-display);
-  padding-top: 15px;
+/* the day stays in view while its entries pass by */
+.updates .news-date {
+  position: sticky;
+  top: 16px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 12px;
+  align-self: start;
+  align-items: center;
+  padding-top: 8px;
 }
-.updates h2 span {
-  display: table;
-  margin-top: 6px;
-  color: var(--purple);
-  background: var(--accent-soft);
-  padding: 2px 9px;
+.updates .news-leaf {
+  display: grid;
+  width: 54px;
+  text-align: center;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 12px;
+  box-shadow: 0 3px var(--edge);
+  overflow: hidden;
+}
+.updates .news-leaf b {
+  padding: 3px 0;
+  font: 600 13px / 1.3 var(--f-body);
+  color: var(--accent-ink);
+  background: var(--accent-fill);
+}
+.updates .news-leaf i {
+  /* a number, or the clock of what is not out yet */
+  display: grid;
+  place-content: center;
+  height: 37px;
+  padding-bottom: 1px;
+  font: 700 25px / 1.2 var(--f-display);
+}
+.updates h2 {
+  font: 600 18px / 1.35 var(--f-display);
+}
+.updates .news-date p {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.updates .news-latest {
+  justify-self: start;
+  grid-column: 1 / -1;
+  padding: 2px 10px;
   border-radius: 8px;
   font: 600 13px / 1.5 var(--f-body);
+  color: var(--purple);
+  background: var(--accent-soft);
 }
-.updates .news-day > div {
-  position: relative;
+.updates .news-card {
   border: 1px solid var(--line);
   background: var(--card);
   border-radius: 18px;
   box-shadow: var(--shadow-sm);
   padding: 0 22px;
 }
-.updates .news-day > div::before {
-  content: "";
-  position: absolute;
-  left: -25px;
-  top: 24px;
-  width: 10px;
-  height: 10px;
+.updates .news-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 20px 0 2px;
+}
+.updates .news-blocks span {
+  display: contents;
+}
+.updates .news-blocks i {
+  width: 11px;
+  height: 11px;
   border-radius: 3px;
-  background: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.updates .news-blocks [data-kind="new"] i {
+  background: var(--new);
+}
+.updates .news-blocks [data-kind="improved"] i {
+  background: var(--improved);
+}
+.updates .news-blocks [data-kind="fixed"] i {
+  background: var(--fixed);
+}
+.updates .news-kind {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 15px;
+  padding-block: 12px;
+}
+.updates .news-kind + .news-kind {
+  border-top: 1px solid var(--line);
+}
+.updates .news-kind h3 {
+  padding-top: 3px;
+  font: inherit;
+}
+.updates .news-kind .news-tag {
+  min-width: 118px;
+  justify-content: flex-start;
+}
+.updates .news-kind .news-tag b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.updates .news-kind ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.updates summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 0;
+  font-weight: 600;
+  line-height: 1.5;
+  list-style: none;
+  cursor: pointer;
+}
+.updates summary::-webkit-details-marker {
+  display: none;
+}
+.updates summary .pxi {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-3);
+}
+.updates :is(summary:hover, .news-more:hover) {
+  color: var(--purple);
+}
+.updates :is(details[open] > summary, .news-more[aria-expanded="true"]) .pxi {
+  transform: rotate(180deg);
+}
+.updates details p {
+  padding: 4px 26px 10px 0;
+}
+.updates :is(details, article) p {
+  color: color-mix(in srgb, var(--ink-2), var(--ink) 27%);
+}
+.updates .news-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+  font: inherit;
+  font-weight: 600;
+  color: var(--purple);
+}
+.updates .news-wait,
+.updates .news-retry {
+  padding-block: 20px;
+  color: var(--ink-2);
+}
+.updates .news-retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.updates .news-end {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.updates .news-up {
+  position: fixed;
+  right: max(16px, calc(50vw - 640px));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 16px;
+  font: 600 15px / 1.5 var(--f-body);
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 3px var(--edge);
 }
 .updates article {
   display: grid;
@@ -181,7 +382,6 @@
 }
 .updates article p {
   margin-top: 4px;
-  color: color-mix(in srgb, var(--ink-2), var(--ink) 27%);
 }
 .updates .news-tag {
   display: inline-flex;
@@ -224,26 +424,42 @@
     width: 100%;
   }
   .updates .news-day {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 9px;
-    padding-block: 6px;
+    display: block;
+    padding-block: 6px 12px;
   }
-  .updates h2 {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    padding: 7px 0 0 24px;
-    position: relative;
+  .updates .news-date {
+    top: 0;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    padding-block: 8px;
+    background: var(--paper);
   }
-  .updates h2 span {
-    margin: 0;
+  .updates .news-leaf {
+    width: 46px;
+    border-radius: 10px;
   }
-  .updates .news-day > div::before {
-    top: -29px;
-    left: 5px;
+  .updates .news-leaf b {
+    padding: 1px 0;
+    font-size: 12px;
+  }
+  .updates .news-leaf i {
+    height: 27px;
+    font-size: 20px;
+  }
+  .updates .news-latest {
+    grid-column: auto;
   }
 }
 @media (max-width: 590px) {
+  .updates .news-up {
+    padding-inline: 12px;
+  }
+  .updates .news-up span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .updates .news-hero {
     padding: 18px 16px 28%;
   }
@@ -258,7 +474,11 @@
     right: 0;
   }
   .updates .news-controls select {
-    width: 100%;
+    flex: 0 1 auto;
+    max-width: 50%;
+  }
+  .updates .news-controls label {
+    flex: 1 1 0;
   }
   .updates .news-controls fieldset {
     gap: 4px;
@@ -269,15 +489,31 @@
     justify-content: center;
     font-size: 14px;
   }
-  .updates .news-day > div {
+  .updates .news-tabs {
+    width: 100%;
+  }
+  .updates .news-tabs button {
+    flex: 1;
+    padding-inline: 8px;
+  }
+  .updates .news-card {
     padding-inline: 16px;
   }
-  .updates article {
+  .updates :is(article, .news-kind) {
     grid-template-columns: minmax(0, 1fr);
     gap: 9px;
+  }
+  .updates article {
     padding-block: 15px;
   }
-  .updates .news-tag {
+  .updates .news-kind {
+    gap: 4px;
+  }
+  .updates summary {
+    min-height: 44px;
+  }
+  .updates .news-tag,
+  .updates .news-kind .news-tag {
     justify-self: start;
     min-width: 0;
   }

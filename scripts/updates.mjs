@@ -5,11 +5,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { byDay, writePages } from '../apps/web/scripts/updates-pages.mjs';
 
 const root = new URL('../', import.meta.url);
 const source = 'apps/web/public/updates.json';
 const feed = new URL('apps/web/dist/updates.json', root);
 const build = new URL('apps/web/dist/build.json', root);
+/** What the page opens with. It names every day, so it stands for the other files beside it. */
+const latest = '/updates/latest.json';
 const production = 'https://tangwong.biggo-analytics-tech.workers.dev';
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const dateOk = (s) =>
@@ -28,7 +31,9 @@ export function validate(notes) {
   assert.ok(Array.isArray(notes) && notes.length, 'Expected a public list of updates');
   const ids = new Set();
   for (const n of notes) {
-    assert.deepEqual(Object.keys(n).sort(), ['day', 'en', 'id', 'kind', 'th'], 'Only public fields are allowed');
+    const { top = true, ...rest } = n;
+    assert.deepEqual(Object.keys(rest).sort(), ['day', 'en', 'id', 'kind', 'th'], 'Only public fields are allowed');
+    assert.equal(top, true, `Leave top out unless it is true for ${n.id}`);
     assert.ok(
       typeof n.id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(n.id) && n.id.length <= 80 && !ids.has(n.id),
       'Expected unique, stable update IDs',
@@ -81,8 +86,7 @@ export function materialize(notes, previous, now, preview = false) {
     days.set(n.id, n.day);
   }
   const today = new Date(now + 7 * 3600000).toISOString().slice(0, 10);
-  const result = notes.map((n) => ({ ...n, day: days.get(n.id) ?? n.day ?? (preview ? null : today) }));
-  return result.sort((a, b) => (b.day ?? '9999-99-99').localeCompare(a.day ?? '9999-99-99'));
+  return notes.map((n) => ({ ...n, day: days.get(n.id) ?? n.day ?? (preview ? null : today) })).sort(byDay);
 }
 
 async function readLive(path, request) {
@@ -171,6 +175,8 @@ async function main(command) {
   if (command === 'verify') {
     const actual = await released(JSON.parse(readFileSync(feed, 'utf8')));
     assert.ok(actual.length && actual.every((item) => dateOk(item.day)), 'Unpublished updates on Production');
+    const page = JSON.parse(readFileSync(new URL(`.${latest}`, feed), 'utf8'));
+    await released(page, async () => JSON.parse(await readLive(latest, fetch)));
     return;
   }
   assert.ok(command === 'publish' || command === 'preview', 'Expected check, preview, publish or verify');
@@ -180,7 +186,8 @@ async function main(command) {
   const marker = JSON.parse(readFileSync(build, 'utf8'));
   writeFileSync(feed, content);
   writeFileSync(build, JSON.stringify({ ...marker, updates: digest(content) }));
-  console.log(`${output.length} public updates prepared for ${command}`);
+  const files = writePages(fileURLToPath(new URL('.', feed)), output);
+  console.log(`${output.length} public updates in ${files} files prepared for ${command}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv[2]);

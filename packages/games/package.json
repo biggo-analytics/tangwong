@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@tangwong/game-chess": "workspace:*",
+    "@tangwong/game-colorcue": "workspace:*",
     "@tangwong/game-dummy": "workspace:*",
     "@tangwong/game-hos": "workspace:*",
     "@tangwong/game-makruk": "workspace:*",

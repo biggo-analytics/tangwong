@@ -70,7 +70,8 @@ function seated(g: AnyGameModule, n = 2, seed = 0) {
 }
 
 it('installs each server bot without mutating the shared registry and leaves future modules alone', () => {
-  for (const g of GAMES) {
+  // สีไหนเอ่ย is for people only: its screen offers no bots, so the module's own stand-in has no Rust twin
+  for (const g of GAMES.filter((game) => game.id !== 'colorcue')) {
     expect(rustGame(g).bot!.step).not.toBe(g.bot!.step);
     expect(rustGame(g).bot!.due).toBeTypeOf('function');
     compare(g, g.setup(g.rules.defaults), 1);

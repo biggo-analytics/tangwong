@@ -23,6 +23,7 @@ import { plain, setMentionNames, setMentionRoles } from '../lib/markdown';
 import { chatRoom, me, toast } from '../lib/store';
 import '../styles/votes.css';
 import { dayKey } from '../lib/day-label';
+import { blockFrom, joinsBlock } from '../lib/gh-block';
 import { clock, storeGet, storeSet } from '../lib/util';
 import { imagesOf } from '../lib/viewer';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
@@ -45,7 +46,7 @@ import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
 const LeaveCardRow = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveCardRow), null);
-const FeedCardRow = lazyOf(() => import('./GithubRooms').then((m) => m.FeedCardRow), null);
+const FeedGroup = lazyOf(() => import('./GithubRooms').then((m) => m.FeedGroup), null);
 const GithubRoomFeeds = lazyOf(() => import('./GithubRooms').then((m) => m.GithubRoomFeeds));
 
 /** Make or change a chat room: its name and who may see it (staff always can). */
@@ -1185,7 +1186,7 @@ export function ChatPanel({
   const renderLine = (m: Line, inThread = false, peers: Line[] = lines) => {
     // a card from GitHub is never a person: no avatar, no menu
     const gh = (m as ChatMsg).gh;
-    if (gh) return <FeedCardRow key={m.id} m={m} card={gh.card} repo={gh.repo} />;
+    if (gh) return <FeedGroup key={m.id} repo={gh.repo} items={[{ m, card: gh.card }]} />;
     // a leave card (ADR 0043) is the house speaking, like a GitHub card: no avatar, no menu
     const lv = (m as ChatMsg).lv;
     if (lv) return <LeaveCardRow key={m.id} at={m.at} text={m.text} status={lv.status} />;
@@ -1849,15 +1850,24 @@ export function ChatPanel({
               {lines.map((m, idx) => {
                 const divider =
                   dividerId > 0 && m.id >= dividerId && (idx === 0 || (lines[idx - 1]?.id ?? 0) < dividerId);
+                const newDay = idx === 0 || dayKey(lines[idx - 1]?.at ?? 0) !== dayKey(m.at);
+                const news = (x: Line) => (x as ChatMsg).gh;
+                // GitHub news in a row from one repository is one block; it is drawn at its first card
+                if (joinsBlock(lines as ChatMsg[], idx, dividerId)) return null;
+                const block = news(m) ? blockFrom(lines as ChatMsg[], idx, dividerId) : [m];
                 return (
                   <Fragment key={m.id}>
-                    {(idx === 0 || dayKey(lines[idx - 1]?.at ?? 0) !== dayKey(m.at)) && <DayLine at={m.at} />}
+                    {newDay && <DayLine at={m.at} />}
                     {divider && (
                       <li class="newline">
                         <span>ยังไม่ได้อ่าน</span>
                       </li>
                     )}
-                    {renderLine(m)}
+                    {news(m) ? (
+                      <FeedGroup repo={news(m)!.repo} items={block.map((x) => ({ m: x, card: news(x)!.card }))} />
+                    ) : (
+                      renderLine(m)
+                    )}
                   </Fragment>
                 );
               })}

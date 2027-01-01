@@ -22,6 +22,7 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 - Every member can make appointments and important dates, for people by name or the whole house, with a place or a meeting room, notes and a reminder. They can repeat, and leave out or move the times that fall on a holiday. One time, that and the following, or all of them can be moved, changed or deleted. Guests answer yes, maybe or no, and hear of changes in the bell, by push and by e-mail.
 - **หาเวลาที่ว่างตรงกัน** finds the times in which everybody, and the room, is free.
 - Google Calendar, Apple and Outlook can show a person's part of the calendar from a secret address, and a list of the day can come at 07:30 on working days.
+- [What's new](https://tangwong.biggo-analytics.dev/updates) opens with a summary of every day: how much was added, improved and fixed, and the headlines that matter most. A headline opens to show how to use it, and **อ่านครบ** opens the whole day. Every entry in full is on the tab **ทุกเรื่อง**. Earlier days load while people scroll, so the page no longer downloads the whole history to open ([how it works](docs/updates.en.md)).
 
 ### Changed
 
