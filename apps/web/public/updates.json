@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "mail-is-on",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เปิดรับแจ้งเตือนทางอีเมลได้แล้ว",
+      "เปิด บัญชีของฉัน ที่หน้าแรก ใส่อีเมลใต้ แจ้งเตือนทางอีเมล แล้วพิมพ์รหัสที่ส่งไปให้ จากนั้นเลือกเรื่องที่อยากรับ เช่น ใบลา นัดหมาย และสิทธิ์ในบ้าน คนอื่นไม่เห็นอีเมลของคุณ และหยุดรับได้จากท้ายอีเมลทุกฉบับ ถ้าไม่เห็นรหัส ลองดูในกล่องสแปม"
+    ],
+    "en": [
+      "Notices by e-mail are on",
+      "Open My account on the home page, give an address under Notices by e-mail and type the code we send there. Then choose what to hear about: leave, appointments, rights in a house. Nobody else sees the address, and every mail has a link to stop it. No code? Look in the spam folder."
+    ]
+  },
+  {
     "id": "draw-guess-categories",
     "day": null,
     "kind": "new",

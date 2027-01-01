@@ -231,10 +231,12 @@ describe('what somebody takes mail about', () => {
     await inside((mail) => mail.post('abcdefghij', [{ uid: who.uid, draft: draft() }]));
     await sendAll();
     const mail = (await mailsTo(who.address))[0]!;
-    const link = /^<(https:\/\/tangwong\.test\/api\/mail\/off\?k=[^>]+)>$/.exec(mail.headers['List-Unsubscribe']!)![1]!;
-    expect(mail.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+    const link = /https:\/\/tangwong\.test\/api\/mail\/off\?k=\S+/.exec(mail.text)![0];
     expect(mail.html).toContain(link.replaceAll('&', '&amp;'));
-    expect(mail.text).toContain(link);
+    // The button of a mail program has the same link on the address without a bot rule. The calls below stay on the test
+    // host: with the test switches on, the Worker answers 500 on any other.
+    expect(mail.headers['List-Unsubscribe']).toBe(`<${link.replace('https://tangwong.test', env.FEED_ORIGIN)}>`);
+    expect(mail.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
 
     const page = await SELF.fetch(link);
     expect(page.status).toBe(200);
@@ -681,5 +683,15 @@ describe('news from a house and from the site', () => {
     expect(mail.html).not.toContain('/api/mail/off');
     expect(mail.text).toContain('123456');
     expect(mail.text).toContain('ชื่อ: ค่า');
+  });
+
+  it('gives the button of the mail program the address that no bot rule guards, where there is one', async () => {
+    const button = async (FEED_ORIGIN?: string) =>
+      (await renderMail({ ...env, FEED_ORIGIN } as Env, 'tangwong.test', draft(), 'a'.repeat(20))).headers[
+        'List-Unsubscribe'
+      ];
+    expect(await button('https://feed.test')).toMatch(/^<https:\/\/feed\.test\/api\/mail\/off\?k=a{20}\./);
+    for (const none of ['', undefined])
+      expect(await button(none)).toMatch(/^<https:\/\/tangwong\.test\/api\/mail\/off\?k=a{20}\./);
   });
 });

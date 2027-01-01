@@ -37,7 +37,8 @@ Google gives one.
   Notices leave a tenth of the day to codes, and summaries leave a third to notices.
 - **Every mail can be stopped from the mail.** Its link works without signing in and for one topic. Opening it changes
   nothing, because programs that check mail open every link; the button does, and so does the "unsubscribe" of the mail
-  program (RFC 8058).
+  program (RFC 8058). That one is called by the server of the mail provider, which Bot Fight Mode on the domain may stop, so
+  it uses the `workers.dev` address (`FEED_ORIGIN`), as the [calendar links](0057-house-calendar.en.md) do.
 - **What a mail says.** What happened, who did it and one button to the page. Never a private message, a leave reason or a
   file. Names that people typed are shown as text and cannot become a link.
 - **Rust writes the mail** (`rust/src/mail.rs`, `text.rs`): the page, the plain text, the cut of a long subject, and when to

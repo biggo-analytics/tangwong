@@ -37,7 +37,8 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
    - `routes` points at `tangwong.biggo-analytics.dev`, this project's domain. Remove `routes`, or change it to your own
      domain (see "Your own domain").
    - `FEED_ORIGIN` in `vars` is this project's `workers.dev` address. Change it to yours,
-     `https://<name>.<subdomain>.workers.dev`, or remove it. Links to the calendar for other programs start with it.
+     `https://<name>.<subdomain>.workers.dev`, or remove it. Links to the calendar for other programs, and the
+     unsubscribe button of mail programs, start with it.
    - To use another Worker name, change `name`.
    - Without Containers, remove `services`. The app then runs without transcription, like the previews, and you can skip
      the speech Worker in the next step.
@@ -102,6 +103,15 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 The features in this section are optional. A feature that is not configured stays off. What happens without each
 setting is described in its subsection and in [`configuration.en.md`](configuration.en.md). Run every `npx wrangler` command in this section in `apps/worker`. `wrangler secret put` asks for the value
 without showing it.
+
+`wrangler secret put` makes a version without the tag of a commit, and automatic transcription stays off until CI deploys
+again. On a site that uses transcription, set the value with these two commands instead. `<commit>` is `version.tag` from
+`/api/health`, and `<version-id>` is the ID that the first command prints. The value counts after the second one.
+
+```bash
+npx wrangler versions secret put <NAME> --tag <commit>
+npx wrangler versions deploy <version-id>@100%
+```
 
 ### Thai speech on a GPU and Pathumma summaries
 
@@ -443,10 +453,13 @@ write to any address. The free plan writes only to addresses that were verified 
    npx wrangler secret put MAIL_DOMAIN
    ```
 
-4. Sign in, open "บัญชีของฉัน" (My account), enter an address of your own, confirm the code and choose "ลองส่ง" (Send a test).
+4. Send one mail with `npx wrangler email sending send`: it says whether the mail was delivered or came back. Then sign in,
+   open "บัญชีของฉัน" (My account), enter an address of your own, confirm the code and choose "ลองส่ง" (Send a test).
    If the mail is in the spam folder, look at the SPF, DKIM and DMARC results in its headers.
 5. Use the mail program's own "unsubscribe" once and check that the topic is off. That button makes the mail provider's server
-   call `/api/mail/off`. If the zone has Bot Fight Mode or a WAF rule that stops such requests, make an exception for this path.
+   call `/api/mail/off` at the address in `FEED_ORIGIN`. That is the `workers.dev` address, which Bot Fight Mode and the WAF
+   rules of the zone do not reach. Without `FEED_ORIGIN` the button uses the domain of the site, and then no rule may stop
+   this path.
 
 - A new account starts with a low number of mails a day that grows with use. TangWong sends at most 300 a day; change it with
   the secret `MAIL_PER_DAY`.
