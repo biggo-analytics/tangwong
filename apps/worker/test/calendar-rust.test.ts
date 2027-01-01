@@ -15,6 +15,7 @@ import {
   thaiMinutes,
 } from '../src/calendar-rust';
 import { workDays } from '../src/leave-rust';
+import { wasm } from '../src/wasm';
 
 /* The kernels have their own tests in rust/src/calendar. This is what the Worker hands over, and how it reads the answer. */
 
@@ -26,6 +27,15 @@ const days = (first: string, rule: CalRule, work = plain, to = '2030-12-31', lim
   calDates(dayNr(first), rule, work, dayNr(first) - 31, dayNr(to), limit).map(([own, shown]) =>
     own === shown ? dateOf(own) : `${dateOf(own)} > ${dateOf(shown)}`,
   );
+
+it('finds the answer also when the call made the memory grow', () => {
+  // this stands first: nothing before it has asked for memory, and the list of the kernel needs some
+  const before = wasm.memory.buffer;
+  expect(calMoments(['card'], () => [msOf('2027-01-05', 60)], '2027-01-05', '2027-01-05')).toEqual([
+    { row: 'card', at: { day: '2027-01-05', t1: 60, mins: 0 } },
+  ]);
+  expect(wasm.memory.buffer === before).toBe(false);
+});
 
 it('knows every unit of a rule', () => {
   const three = { every: 1, count: 3 };

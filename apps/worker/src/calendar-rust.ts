@@ -136,13 +136,15 @@ export function calMoments<T>(
   limit = MOMENTS_MAX,
 ): { row: T; at: Moment }[] {
   const all = rows.slice(0, MOMENTS_MAX);
-  const view = scratchView();
+  const input = scratchView();
   all.forEach((row, i) => {
     const [start, end = Number.NaN] = momentOf(row);
-    view.setFloat64(i * 16, start, true);
-    view.setFloat64(i * 16 + 8, end, true);
+    input.setFloat64(i * 16, start, true);
+    input.setFloat64(i * 16 + 8, end, true);
   });
   const count = wasm.cal_moments(all.length, dayNr(from), dayNr(to), limit);
+  // the list that it made there may have needed more memory, and then the view from before the call sees nothing
+  const view = scratchView();
   return Array.from({ length: Math.max(0, count) }, (_, i) => {
     const n = (at: number) => view.getInt32(i * 16 + at, true);
     const [day, first, length] = [dateOf(n(4)), n(8), n(12)];
