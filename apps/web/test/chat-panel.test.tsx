@@ -154,3 +154,42 @@ it('keeps nearby messages out of whole-house scheduling and syncs groups on open
   expect(send).toHaveBeenCalledWith({ t: 'ch.sync', id: 7 });
   expect(schedule()).not.toBeNull();
 });
+
+it('loads the history of a room that already holds only a GitHub card that arrived while chat was closed', () => {
+  vi.stubGlobal('innerWidth', 1280);
+  house.channels.value = [{ id: 7, name: 'ci', members: [alice.uid], by: 'bob', at: 2 }];
+  const news = (id: number) => ({
+    id,
+    ch: 7,
+    scope: 'all' as const,
+    at: Date.now(),
+    uid: 'sys:github',
+    name: 'GitHub',
+    text: `PR ${id}`,
+    gh: {
+      repo: 'o/r',
+      card: { kind: 'pr' as const, state: 'ok' as const, ref: `pr:${id}`, title: `PR ${id}`, links: [] },
+    },
+  });
+  house.roomChat.value = { 7: [news(9)] };
+  const send = vi.spyOn(house, 'send');
+  act(() => render(<ChatPanel house={house} members={[]} staff={false} onClose={vi.fn()} onSent={vi.fn()} />, host));
+  expect(send).toHaveBeenCalledWith({ t: 'ch.sync', id: 7 });
+  act(() => {
+    (house as unknown as { handle(m: unknown): void }).handle({
+      v: 1,
+      t: 'ch.chats',
+      id: 7,
+      msgs: [news(7), news(8), news(9)],
+    });
+  });
+  Object.defineProperty(host.querySelector('.chat')!, 'clientWidth', { value: 640 });
+  act(() => {
+    window.dispatchEvent(new Event('resize'));
+  });
+  act(() =>
+    [...host.querySelectorAll<HTMLButtonElement>('.citem')].find((b) => b.textContent?.includes('ci'))!.click(),
+  );
+  expect(host.querySelectorAll('li.ghgroup')).toHaveLength(1);
+  expect(host.querySelectorAll('li.ghgroup .ghr')).toHaveLength(3);
+});

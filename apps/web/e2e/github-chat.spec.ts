@@ -226,3 +226,70 @@ test('news from one repository come as one block of two-line rows, and a message
   await expect(blocks.nth(1).locator('.ghr')).toContainText('CI ล้ม');
   expect(errors).toEqual([]);
 });
+
+test('a room that only hears from GitHub keeps all its news after a reload, and the list scrolls', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านประวัติGitHub', undefined, 'v1');
+  await a.getByRole('button', { name: 'สมาชิก' }).click();
+  await a.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
+  const group = a.locator('section.nsgrp').filter({ has: a.getByRole('heading', { name: 'GitHub' }) });
+  const tab = a.context().waitForEvent('page');
+  await group.getByRole('button', { name: 'ดึงรายชื่อมาเลือก' }).click();
+  const provider = await tab;
+  if (!provider.isClosed()) await provider.waitForEvent('close');
+  await group.getByRole('checkbox', { name: REPO }).check();
+  await group.getByRole('button', { name: 'เพิ่ม 1 repo เข้าบ้าน' }).click();
+  await expect(group).toContainText('เชื่อมแล้ว');
+  await a.keyboard.press('Escape');
+  await openChat(a);
+  const chat = a.locator('.chat');
+  await chat.getByRole('button', { name: 'สร้างห้องแชท' }).click();
+  await chat.getByLabel('ชื่อห้อง').fill('ci');
+  await chat.getByRole('button', { name: 'สร้างห้อง', exact: true }).click();
+  await chat.getByRole('button', { name: /ci/ }).first().click();
+  await chat.getByRole('button', { name: 'ตั้งค่าห้องนี้' }).click();
+  const feeds = chat.getByRole('region', { name: 'ข้อความจาก GitHub' });
+  await feeds.getByRole('button', { name: 'เพิ่ม repo' }).click();
+  await feeds.getByRole('option', { name: REPO }).click();
+  await expect(feeds.locator('.ghah')).toBeVisible();
+  const house = new URL(a.url()).pathname.split('/')[2];
+  const post = async () => {
+    const res = await a.request.post(`/api/houses/${house}/github/fake-news`, {
+      data: { repo: REPO, part: 'sample' },
+    });
+    expect(res.ok()).toBe(true);
+  };
+  await post();
+  await post();
+  await post();
+
+  // back with the chat closed: one more batch arrives live before the room is ever opened
+  await a.reload();
+  await expect(a.getByRole('button', { name: /^แชท(?!ห้องประชุม)/ })).toBeVisible();
+  await post();
+  await openChat(a);
+  await chat.getByRole('button', { name: /ci/ }).first().click();
+  const rows = chat.locator('li.ghgroup .ghr');
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(9);
+  await expect(chat.locator('li.ghgroup')).toHaveCount(1);
+  const list = chat.locator('ol').first();
+  const size = () =>
+    list.evaluate((el) => {
+      const block = el.querySelector('li.ghgroup')!;
+      return {
+        over: el.scrollHeight - el.clientHeight,
+        below: el.scrollHeight - el.scrollTop - el.clientHeight,
+        clipped: block.scrollHeight - block.clientHeight,
+      };
+    });
+  // the block keeps its height, the list scrolls, and it opens at the newest news
+  await expect.poll(async () => (await size()).over).toBeGreaterThan(100);
+  await expect.poll(async () => (await size()).below).toBeLessThan(8);
+  expect((await size()).clipped).toBeLessThanOrEqual(1);
+  await list.hover();
+  await a.mouse.wheel(0, -20_000);
+  await expect(rows.first()).toBeInViewport();
+  expect(errors).toEqual([]);
+});

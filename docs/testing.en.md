@@ -544,7 +544,7 @@ Some files have a limit of their own:
 | Wasm modules of the browser | 48 KiB for the world, 40 KiB for audio, 48 KiB for the dummy hint, 28 KiB for the calendar |
 | Microphone processor        | Under 4,096 bytes                                                                          |
 
-- The team workspace itself also counts towards the 740 KiB. Only its four management parts have the extra 18 KiB.
+- The team workspace itself also counts towards the 743 KiB. Only its four management parts have the extra 18 KiB.
 - Every part except the first page and the player's total must stay out of the first HTML and of the list that the service
   worker loads in advance.
 - When a limit has to go up, change it in the same pull request and write the reason and the day beside the number

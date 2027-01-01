@@ -149,7 +149,7 @@ This uses the GitHub App, the secrets and the webhook `/api/team/hooks/github-ap
 
 For the branches, **main + PR** is chosen at first. The others are **เฉพาะ main** (only main) and **กำหนดเอง** (your own names, such as `release/*`).
 
-- One pull request or one run makes one card, and later events change that card. A house holds up to 30 repositories, and a chat room listens to up to 10. The room keeps the newest 60 cards and takes up to 12 new ones in a minute.
+- One pull request or one run makes one card, and later events change that card. A house holds up to 30 repositories, and a chat room listens to up to 10. Cards stay in the room as chat history (scroll up for older ones), and a room takes up to 12 new ones in a minute.
 - Everybody chooses under **แจ้งเตือนฉัน** (notify me) between **ปิด** (off, the first setting), **เฉพาะที่ไม่ผ่าน** (failures only) and **ทุกอย่าง** (everything).
 - If the app loses access to a repository, its row in the house settings shows **ขาดการเชื่อม** (disconnected) until the owner gives the access back or removes the row.
 

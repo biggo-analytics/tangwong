@@ -1,5 +1,18 @@
 [
   {
+    "id": "github-room-history",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ห้องแชทที่รับข่าว GitHub แสดงประวัติครบและเลื่อนดูได้",
+      "เปิดห้องแล้วเห็นอัปเดตเก่าทั้งหมด ไม่ได้เหลือแค่อันล่าสุด เลื่อนขึ้นเพื่อดูย้อนหลังได้ และการ์ดจะไม่ถูกลบเมื่อเกิน 60 ใบอีกแล้ว"
+    ],
+    "en": [
+      "Chat rooms with GitHub news show their history and scroll",
+      "Opening a room shows the earlier updates, not only the newest one. Scroll up for older ones, and cards are no longer removed after the newest 60."
+    ]
+  },
+  {
     "id": "camera-switch-in-call",
     "day": null,
     "kind": "improved",
