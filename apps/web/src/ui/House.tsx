@@ -2239,6 +2239,8 @@ function HouseShell({ view }: { view: HouseView }) {
   // The break reminder opens by itself, so it leaves the chat alone.
   const page = modal.value === 'break' ? null : modal.value;
   useCloseAsOpens(page, closeChat);
+  // the menus of the bottom bar too; the bell hangs from the top bar and leaves the chat as it is
+  useCloseAsOpens(pop.value === 'bell' ? null : pop.value, closeChat);
   useCloseAsOpens(activityTab.value, closeChat);
   useCloseAsOpens(callOpen.value, closeChat);
   useCloseAsOpens(meetingOpen, closeChat);

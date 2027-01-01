@@ -210,8 +210,8 @@ Press **แชท** (chat) or the **Enter** key. Rooms and people are on the lef
 change the width, press **ขยายเต็มหน้า** (full page) to read on the whole screen, and press **Aa** to change the size of the
 text.
 
-When you open another screen, such as the house call, the meeting room, a game table or a window of the house, the chat
-panel closes by itself. Press **แชท** again when you want it.
+When you open another screen, such as the house call, the meeting room, a game table, a window of the house or a menu of
+the control bar such as **อื่น ๆ** (more), the chat panel closes by itself. Press **แชท** again when you want it.
 
 ### Chat rooms and who can read them
 

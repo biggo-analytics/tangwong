@@ -21,6 +21,21 @@ test('the chat panel goes away when another screen opens, and can be opened agai
   await call.getByRole('button', { name: 'ย่อคอล' }).click();
   await expect(chat).toHaveCount(0);
 
+  // the menus of the bottom bar
+  const dock = a.getByRole('toolbar', { name: 'แถบควบคุม' });
+  for (const name of ['อื่น ๆ', 'ตั้งค่าเสียง', 'ปาของ', 'ความรู้สึก', /^สถานะ/]) {
+    await openChat();
+    const button = dock.getByRole('button', { name, exact: typeof name === 'string' });
+    await button.click();
+    await expect(chat).toHaveCount(0);
+    await button.click();
+  }
+  // a switch on the bar is not another screen
+  await openChat();
+  await dock.getByRole('button', { name: 'ไมค์', exact: true }).click();
+  await expect(chat).toBeVisible();
+  await a.getByRole('button', { name: /^แชท/ }).click();
+
   // a window of the house
   await openChat();
   await openSection(a, 'สมาชิก');

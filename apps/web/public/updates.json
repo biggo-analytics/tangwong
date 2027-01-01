@@ -16,10 +16,10 @@
     "id": "chat-closes-on-other-screen",
     "day": null,
     "kind": "fixed",
-    "th": ["แชทไม่ค้างทับหน้าอื่นแล้ว", "เมื่อเปิดคอลทั้งบ้าน ห้องประชุม โต๊ะเกม หรือหน้าต่างอื่นของบ้าน แผงแชทจะปิดให้เอง"],
+    "th": ["แชทไม่ค้างทับหน้าอื่นแล้ว", "เมื่อเปิดคอลทั้งบ้าน ห้องประชุม โต๊ะเกม หน้าต่างอื่นของบ้าน หรือเมนูบนแถบด้านล่าง แผงแชทจะปิดให้เอง"],
     "en": [
       "Chat no longer stays on top of other screens",
-      "The chat panel now closes by itself when you open the house call, a meeting room, a game table or another window of the house."
+      "The chat panel now closes by itself when you open the house call, a meeting room, a game table, another window of the house or a menu of the bottom bar."
     ]
   },
   {
