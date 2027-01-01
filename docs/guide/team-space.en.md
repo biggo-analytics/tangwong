@@ -170,7 +170,7 @@ Details: [team-integrations](../team-integrations.en.md)
 - **Open from:** **เล่น → กิจกรรม → ออฟฟิศ → พื้นที่ทีม** (play, activities, office, team space) → choose the room → **กฎอัตโนมัติ**
 - **What it does:** Rules on Trello or GitHub events that keep drafts or post to Slack
 - **Who can use it:** Room admins and the house owner · Business, Team with the Insights add-on, or Lite with the Insights and Connect add-ons
-- **Limits:** 12 rules per room · Trello boards connected in the app send no events
+- **Limits:** 12 rules per room · Trello boards connected in the app are checked when somebody opens the calendar of the house
 
 Details: [team-automation](../team-automation.en.md)
 

@@ -44,6 +44,10 @@ Trello sees its new day on their return. What was read less than 15 seconds ago 
 when another calendar program reads its address. The calendar shows what is there and draws it again when the board has come.
 A board is never read twice at once, and one that could not be read is tried again after five minutes.
 
+Such a read also sets off the [rules of the room](../team-automation.en.md), like one that follows a webhook. Rules compare
+with what was read before, so a change that the calendar saw first would be lost to them. The rules of a board that a room
+connected by itself never found anything until now; with this they do.
+
 Of a big board we keep 100 cards, first those that are still due. A card opens on Trello. It cannot be changed from the
 calendar, because this kind of connection asks for the right to read and nothing else.
 

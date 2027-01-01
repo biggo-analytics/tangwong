@@ -21,6 +21,7 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 - Approved leave of a team room is seen by the people of that room in the calendar of the house, where the house shows leave. Only the person and the room's admins saw it before.
 - The search for a time when everybody is free counts the appointments and the leave of team rooms.
 - Of a Trello board that a room connected, the cards that are still due come first when there are more than 100.
+- The rules of a team room work on a Trello board that the room connected by itself: they look when somebody opens the calendar.
 
 ## 2027-01-01
 
