@@ -177,13 +177,13 @@ describe('asking for leave', () => {
     expect(host.textContent).toContain('ลาพักร้อนลาเป็นชั่วโมงไม่ได้ ผู้ดูแลเปิดได้ที่แท็บ กฎวันลา');
   });
 
-  it('says what the whole house will read in the calendar', () => {
+  it('says what the whole house will read in the calendar and beside the name', () => {
     show(state());
     expect(text('.lvto small')).not.toContain('ปฏิทิน');
     show(state({ shown: 'away' }));
-    expect(text('.lvto small')).toContain('ในปฏิทินให้ทุกคนในบ้านเห็นชื่อและวันที่');
+    expect(text('.lvto small')).toContain('ทุกคนในบ้านเห็นชื่อและวันเวลาในปฏิทินกับที่ชื่อคุณ');
     show(state({ shown: 'type' }));
-    expect(text('.lvto small')).toContain('ในปฏิทินให้ทุกคนในบ้านเห็นชื่อ ประเภท และวันที่');
+    expect(text('.lvto small')).toContain('ทุกคนในบ้านเห็นชื่อ ประเภท และวันเวลาในปฏิทินกับที่ชื่อคุณ');
   });
 
   it('counts every day of the calendar for a type that says so', () => {

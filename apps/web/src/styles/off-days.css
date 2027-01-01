@@ -15,6 +15,13 @@
 .offm.day {
   background: #d0353b;
 }
+/* in the line below a name it stands before the other words */
+.offm.offm:first-child {
+  margin: 0 6px 0 0;
+}
+:is(.member-id, .rc-line) > .offm {
+  margin: 0;
+}
 .offl {
   display: flex;
   align-items: center;
@@ -28,6 +35,9 @@
   color: var(--ink);
   text-align: left;
   cursor: pointer;
+}
+.simple-directory > .offl {
+  margin-bottom: 12px;
 }
 .offl:hover {
   border-color: var(--accent);

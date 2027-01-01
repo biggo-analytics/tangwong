@@ -387,8 +387,8 @@ export function MembersModal(props: {
                       <bdi>{m.name}</bdi>
                     )}
                     {m.uid === self.uid && <em>คุณ</em>}
-                    <span>{online(m) ? 'ออนไลน์' : 'ออฟไลน์'}</span>
                     <OffMark house={house} uid={m.uid} />
+                    <span>{online(m) ? 'ออนไลน์' : 'ออฟไลน์'}</span>
                     {owed && <small>{owed}</small>}
                     {repeated.has(m.name) && (
                       <small>

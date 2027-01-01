@@ -137,7 +137,7 @@ export function MeetCard({
   const seminar = liveStage(house, zone);
   const now = house.serverNow();
   const booking = house.office.value.bookings.find((b) => b.zone === zone && b.end > now);
-  const { tag, line } = house.off.value;
+  const { who, tag, line } = house.off.value;
   useVisibleTick(daily || booking || seminar ? 30_000 : null);
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLElement>(null);
@@ -165,7 +165,7 @@ export function MeetCard({
           <Icon name="meet" />
           <b>{name}</b>
           {tag && (
-            <em class="offm" title={line?.join(' · ')}>
+            <em class={who.size ? 'offm' : 'offm day'} title={line?.join(' · ')}>
               {tag}
             </em>
           )}
