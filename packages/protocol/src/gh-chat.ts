@@ -52,6 +52,12 @@ export interface GhState {
   canConnect: boolean;
   /** Owner only: repositories the last GitHub sign-in offered that the house does not hold yet. */
   offered?: string[];
+  /** Owner only: the list was fetched from GitHub in the last ten minutes, even if it held nothing new. */
+  pulled?: true;
+  /** Owner only: where to allow more repositories on GitHub (the App's install page). */
+  install?: string;
+  /** Owner only, on a test server (E2E_FAKE_TEAM): made-up news can be posted from a chat room's settings. */
+  sample?: true;
   /** For the room asked about: what it listens to, my level, and whether I may change it. */
   room?: { ch: number; feeds: GhRoomFeed[]; level: (typeof FEED_LEVELS)[number]; manage: boolean };
 }

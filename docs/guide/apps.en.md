@@ -40,6 +40,10 @@ next version of the Windows app will also show a notification and bring its wind
 
 ## Link your account first
 
+- **Open from:** Home page → your name → **บัญชีของฉัน** (my account)
+- **What it does:** Link an account so the apps know you
+- **Who can use it:** Everyone · every plan
+
 If you have not linked an account, TangWong knows you only by a cookie in the browser that you use now. An app can keep
 its own cookies, so it may not know you. Before you change,
 [link a sign-in](README.en.md#use-the-same-house-on-another-device) such as LINE or Google in your browser. Then sign in
@@ -47,7 +51,16 @@ with the same one in the app.
 
 ## Install the web page as an app
 
+- **Open from:** **ดาวน์โหลดแอป** (get the app) on the home page, or the browser menu
+- **What it does:** Run TangWong in its own window
+- **Who can use it:** Everyone · every plan
+
 ### Chrome or Edge on a computer
+
+- **Open from:** Home page → **ดาวน์โหลดแอป** → **ติดตั้งเป็นแอป** (install as an app)
+- **What it does:** Install the web page as an app
+- **Who can use it:** Everyone · every plan
+- **Limits:** The browser must support it
 
 1. Open your home page in TangWong and press **ดาวน์โหลดแอป** (get the app). It takes you to **ติดตั้งแอปตั้งวง** (get
    TangWong) further down.
@@ -58,9 +71,19 @@ If your browser does not offer this, a window with the steps opens instead. In E
 
 ### Safari on a Mac
 
+- **Open from:** Safari menu File, then Add to Dock
+- **What it does:** Open TangWong from the Dock
+- **Who can use it:** Everyone · every plan
+- **Limits:** macOS 14 or later
+
 On macOS 14 or later, choose **ไฟล์ → เพิ่มไปยัง Dock** (File, Add to Dock), then open TangWong from the Dock.
 
 ### iPhone and iPad
+
+- **Open from:** The share button of Safari, then Add to Home Screen
+- **What it does:** An icon of its own, with notifications
+- **Who can use it:** Everyone · every plan
+- **Limits:** Notifications need iOS 16.4 or later
 
 1. Open TangWong in Safari, tap the share button, and choose **เพิ่มไปยังหน้าจอโฮม** (Add to Home Screen).
 2. Turn on “เปิดเป็นเว็บแอป” (Open as Web App) if you see it, then tap Add.
@@ -71,9 +94,18 @@ On macOS 14 or later, choose **ไฟล์ → เพิ่มไปยัง D
 
 ### Android without the app
 
+- **Open from:** Chrome menu, then Add to Home screen
+- **What it does:** An icon on the home screen
+- **Who can use it:** Everyone · every plan
+
 In Chrome, open **⋮ → เพิ่มลงในหน้าจอหลัก** (Add to Home screen).
 
 ## The Mac app
+
+- **Open from:** Home page **ติดตั้งแอปตั้งวง** (install the app) → **ดาวน์โหลดสำหรับ Mac**
+- **What it does:** Its own window with alerts when somebody reaches you
+- **Who can use it:** Everyone · every plan
+- **Limits:** macOS 14 or later
 
 1. On the home page, go to **ติดตั้งแอปตั้งวง** and press **ดาวน์โหลดสำหรับ Mac** (download for Mac).
 2. Open the file, drag **TangWong** to **Applications**, and open it from there.
@@ -93,6 +125,11 @@ In Chrome, open **⋮ → เพิ่มลงในหน้าจอหลั
 
 ## The Windows app
 
+- **Open from:** Home page **ติดตั้งแอปตั้งวง** → **ดาวน์โหลด EXE**
+- **What it does:** TangWong in its own window
+- **Who can use it:** Everyone · every plan
+- **Limits:** Windows 10 build 19041 or 11, x64
+
 1. On the home page, go to **ติดตั้งแอปตั้งวง** and press **ดาวน์โหลด EXE** (download EXE) in the box of Windows.
 2. Open the file, then start TangWong from the Start menu. It is installed for you alone and does not need an
    administrator.
@@ -105,6 +142,11 @@ In Chrome, open **⋮ → เพิ่มลงในหน้าจอหลั
   people use it.
 
 ## The Android app
+
+- **Open from:** Home page **ติดตั้งแอปตั้งวง** → **ดาวน์โหลด APK**
+- **What it does:** On your phone, with notifications
+- **Who can use it:** Everyone · every plan
+- **Limits:** Android 8 or later
 
 1. Open the home page in the browser of your phone, go to **ติดตั้งแอปตั้งวง**, and press **ดาวน์โหลด APK** (download
    APK) in the box of Android. Open the file to install it.
@@ -122,10 +164,20 @@ In Chrome, open **⋮ → เพิ่มลงในหน้าจอหลั
 
 ## Sign in only from the app
 
+- **Open from:** The page **เข้าสู่ระบบแอปตั้งวง** (sign in the app) opened by the app
+- **What it does:** Lets the app sign in with your account
+- **Who can use it:** App users · every plan
+- **Limits:** Do not confirm unless you started it in the app
+
 The page **เข้าสู่ระบบแอปตั้งวง** (sign in to the TangWong app) opens when an app on your device wants to sign in with your
 account. If you did not just press a sign-in button in the app, close the page. Nothing happens then.
 
 ## Open a link in an app
+
+- **Open from:** The button **เปิดลิงก์** (open a link) on the top bar of the app
+- **What it does:** Open a house or invitation link inside the app
+- **Who can use it:** App users · every plan
+- **Limits:** Only the main TangWong address
 
 A link that you tap in another program opens in the browser, not in the app. To open it in the app, copy it and press
 the link button. The three buttons at the top are the same in all apps:
@@ -144,6 +196,10 @@ the link button. The three buttons at the top are the same in all apps:
 
 ## Microphone, camera and notifications
 
+- **Open from:** The **ไมค์** and **กล้อง** buttons in the house, and your system settings
+- **What it does:** Grant or change device permissions
+- **Who can use it:** Everyone · every plan
+
 TangWong uses the microphone and the camera only inside a house, and you can change your answers later:
 
 - **In a browser**, the question comes the first time that you press **ไมค์** (microphone) or **กล้อง** (camera). If you
@@ -159,6 +215,10 @@ TangWong uses the microphone and the camera only inside a house, and you can cha
 [When you cannot hear each other](talk-and-chat.en.md#when-you-cannot-hear-each-other).
 
 ## How new versions arrive
+
+- **Open from:** The bar “มีเวอร์ชันใหม่” (new version) and **โหลดใหม่** (reload)
+- **What it does:** Get new versions without installing
+- **Who can use it:** Everyone · every plan
 
 Nearly everything new comes with the web page, so all apps get it at once, and you install nothing. When a newer page is
 out, a small bar appears:
@@ -178,6 +238,10 @@ out, a small bar appears:
 
 ## One account, one tab, one device
 
+- **Open from:** Appears when you open the same house twice
+- **What it does:** Choose which tab or device to use
+- **Who can use it:** Everyone · every plan
+
 An account can be in a house from one tab of one device at a time. If you open the same house again, you choose which
 one stays:
 
@@ -193,10 +257,20 @@ as devices of their own, even beside a browser on the same machine.
 
 ## Let an AI assistant read a house
 
+- **Open from:** **สมาชิก → ตั้งค่าบ้าน**, heading **อนุญาตให้ AI อ่าน** (allow AI to read), then connect from the assistant
+- **What it does:** Let your AI assistant read the house with your rights
+- **Who can use it:** The owner or co-owner switches it on, members connect · every plan
+- **Limits:** Read only
+
 You can connect an AI assistant to your houses and ask it, for example, what was said in a room today or which plans are
 coming. The assistant must be able to use an MCP server (Model Context Protocol) with a sign-in. It can only read.
 
 ### Connect it
+
+- **Open from:** Add the MCP server in your assistant and approve on the page **เชื่อมต่อผู้ช่วย AI** (connect an AI assistant)
+- **What it does:** Choose which houses it may read
+- **Who can use it:** Members of houses that allow it · every plan
+- **Limits:** 20 houses per connection
 
 1. The owner of the house or a co-owner opens **สมาชิก → ตั้งค่าบ้าน** (members, house settings), finds **อนุญาตให้ AI
    อ่าน** (let AI read), and presses **เปิดให้ AI อ่าน** (turn on). It is off at first.
@@ -209,6 +283,11 @@ coming. The assistant must be able to use an MCP server (Model Context Protocol)
 5. Press **อนุญาต** (allow), then ask the assistant about your house. **ไม่อนุญาต** (deny) stops here.
 
 ### What it can read
+
+- **Open from:** Ask the assistant once connected
+- **What it does:** Rooms, chat, board, appointments and team work counts
+- **Who can use it:** Only what your rights show · every plan
+- **Limits:** No private messages, files, cards, leave or transcripts
 
 The assistant reads with your rights. It never sees a room that you cannot see yourself.
 
@@ -228,6 +307,13 @@ What the assistant reads goes to the company that runs it. Every text carries a 
 is not an order for the assistant.
 
 ### See and stop it
+
+- **Open from:** **แอปที่เชื่อมต่อ** (connected apps) on the home page, or **สมาชิก → ตั้งค่าบ้าน**
+- **What it does:** Disconnect, or switch reading off for the house
+- **Who can use it:** Your own: everyone · the house: owner or co-owner
+- **Limits:** 10 apps at once
+
+<!-- -->
 
 - **Your own connections**: the home page shows **แอปที่เชื่อมต่อ** (connected apps), with the houses and the last use
   of each. Press **ตัดการเชื่อมต่อ** (disconnect) to end one at once. The list is there only while something is

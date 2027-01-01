@@ -1,0 +1,64 @@
+/* The warning after a drop that closed a way (decorating). */
+.walk-card {
+  position: fixed;
+  top: calc(var(--safe-top) + 62px);
+  left: 50%;
+  z-index: 43;
+  width: min(360px, 100% - 20px);
+  padding: 10px;
+  transform: translateX(-50%);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.walk-msg {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #f2a52e 15%, var(--card));
+}
+
+.walk-msg b {
+  display: block;
+  font-weight: 600;
+}
+
+.walk-msg div > span {
+  display: block;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.walk-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #f2a52e;
+  color: #2a1c05;
+}
+
+.walk-ic svg {
+  width: 18px;
+  height: 18px;
+}
+
+.walk-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.walk-buttons .btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 7px 8px;
+  border-radius: 10px;
+}

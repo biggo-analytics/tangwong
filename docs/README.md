@@ -27,6 +27,7 @@
 | คุยและแชท (Talk and chat)          | เสียงตามระยะ คอล กล้อง แชร์จอ แชท บอร์ด โหวต เพลง นัดวง และการแจ้งเตือน        | [talk-and-chat.md](guide/talk-and-chat.md) | [talk-and-chat.en.md](guide/talk-and-chat.en.md) |
 | เล่นเกม (Play)                     | เก้าเกม วาดทายคำ ชิป ลีก กิจกรรม รถ สมุดประจำบ้าน และเทศกาล                   | [play.md](guide/play.md)                   | [play.en.md](guide/play.en.md)                   |
 | บอร์ดงาน (Task boards)             | บอร์ดแบบ Trello, Sprint, โปรเจกต์ คำสั่ง และการนำเข้า                        | [task-boards.md](guide/task-boards.md)     | [task-boards.en.md](guide/task-boards.en.md)     |
+| พื้นที่ทีม (Team space)                | เครื่องมือของห้องโครงการ สิทธิ์ และแพ็กเกจ                                      | [team-space.md](guide/team-space.md)       | [team-space.en.md](guide/team-space.en.md)       |
 | การประชุม (Meetings)               | ห้องประชุม Daily standup บทถอดเสียง สรุป และการ์ดจากประชุม                    | [meetings.md](guide/meetings.md)           | [meetings.en.md](guide/meetings.en.md)           |
 | ปฏิทิน (Calendar)                   | นัดหมาย วันสำคัญ หาเวลาที่ว่างตรงกัน และดูใน Google Calendar, Apple หรือ Outlook | [calendar.md](guide/calendar.md)           | [calendar.en.md](guide/calendar.en.md)           |
 | สำหรับเจ้าของบ้าน (For house owners) | ลิงก์ชวน บทบาท เจ้าของร่วม การลา และสิทธิ์ของ AI                               | [house-owner.md](guide/house-owner.md)     | [house-owner.en.md](guide/house-owner.en.md)     |

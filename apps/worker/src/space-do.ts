@@ -497,6 +497,7 @@ import {
   describeConnections,
   githubBindings,
   githubFeedAvailable,
+  githubInstallUrl,
   grantsRepo,
   hookZones,
   mayConnect,
@@ -8181,13 +8182,17 @@ export class SpaceDO extends DurableObject<Env> {
       canConnect: !!house && house.owner === uid && connectable(this.env).includes('github'),
     };
     if (house?.owner === uid) {
+      if (this.env.E2E_FAKE_TEAM) state.sample = true;
       const staged = this.kv(`gh:stage:${uid}`);
       const parsed = staged ? (JSON.parse(staged) as { at: number; choices: [string, string][] }) : null;
       if (parsed && parsed.at + 10 * 60_000 > Date.now()) {
         const held = new Set(repos.map((r) => r.repo));
         const offered = parsed.choices.map(([id]) => id.toLowerCase()).filter((id) => !held.has(id));
         if (offered.length) state.offered = offered;
+        state.pulled = true;
       }
+      const install = this.kv('gh:install');
+      if (install) state.install = install;
     }
     if (room && seen) {
       const feeds: GhRoomFeed[] = this.sql
@@ -8232,7 +8237,17 @@ export class SpaceDO extends DurableObject<Env> {
     const owner = house.owner === me.uid;
     switch (a.op) {
       case 'state':
-        return reply(a.ch);
+        reply(a.ch);
+        // the owner is given the install page once it is known (asked of GitHub once, then kept)
+        if (owner && !this.kv('gh:install') && connectable(this.env).includes('github'))
+          void githubInstallUrl(this.env).then(
+            (url) => {
+              this.setKv('gh:install', url);
+              reply(a.ch);
+            },
+            () => {},
+          );
+        return;
       case 'pick': {
         if (!owner) return deny('not_allowed');
         const staged = this.kv(`gh:stage:${me.uid}`);

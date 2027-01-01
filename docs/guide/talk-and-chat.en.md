@@ -11,6 +11,11 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 
 ## Start to talk
 
+- **Open from:** The **ไมค์** (microphone) button on the control bar
+- **What it does:** Talk by voice with people near you or in your room
+- **Who can use it:** Everyone · every plan
+- **Limits:** The browser must be allowed to use the microphone
+
 1. Press **ไมค์** (microphone) in the control bar at the bottom. The first time, the browser asks for permission. Allow it.
 2. Walk up to a friend. On a computer, the top left corner says “ได้ยินกัน: …” (you hear each other) with the names.
 3. Speak. Press **ปิดไมค์** (mute) when you finish.
@@ -30,11 +35,20 @@ Who hears you depends on where you are.
 
 ### The voice circle
 
+- **Open from:** **ตั้งค่าเสียง → วงเสียงของคุณ** (sound settings, your voice circle)
+- **What it does:** Choose how far away you hear people
+- **Who can use it:** Everyone, each for themselves · every plan
+
 **ตั้งค่าเสียง → วงเสียงของคุณ** (sound settings, your voice circle) has four sizes: **สองคน** (two people), **เล็ก** (small),
 **กลาง** (medium) and **กว้าง** (wide). It starts at medium. If you and a friend choose different sizes, the smaller circle
 counts. With **สองคน** you hear only the one person who is nearest. Everybody inside the circle is equally loud, near or far.
 
 ## Talk to some people only
+
+- **Open from:** Press a friend on the map, or their name in the side panel
+- **What it does:** **คุยกับคนนี้** (talk privately), **ชวนคุยกลุ่ม** (group talk) or **เรียก** (call over)
+- **Who can use it:** Everyone · every plan
+- **Limits:** Groups hold 8; people on do not disturb cannot be reached
 
 Press a friend on the map, or their name in the side panel, and choose:
 
@@ -52,6 +66,11 @@ If a friend is on do not disturb, the three buttons are off and the menu says un
 
 ### Call somebody who does not have the house open
 
+- **Open from:** **สมาชิก** (members) → press an offline person → **โทรหา (ส่งแจ้งเตือนไปที่เครื่องของเขา)** (call, send a notification to their device)
+- **What it does:** Ring a friend who does not have the house open
+- **Who can use it:** Everyone · every plan
+- **Limits:** Keep your house open; one ring a minute to the same person
+
 1. Open **สมาชิก** (members), press the name of a person who is offline and choose
    **โทรหา (ส่งแจ้งเตือนไปที่เครื่องของเขา)** (call, by a notification on their device).
 2. Keep the house open. The call waits as long as you are connected. When the friend opens the house, they see the call and
@@ -63,6 +82,10 @@ disturb. The same two people can ring a device once a minute and at most five ti
 cannot take such a call while they are closed. Notifications on each device are in the [guide to the apps](apps.en.md).
 
 ## The house call
+
+- **Open from:** The **คอลรวม** (house call) button on the control bar
+- **What it does:** Talk with everybody in the call, wherever they are
+- **Who can use it:** Everyone · every plan
 
 Press **คอลรวม** (house call) in the control bar. Your microphone opens and the call fills the screen. Everybody in the call
 hears everybody, in whichever room they are.
@@ -78,14 +101,27 @@ the relay fails, the devices connect to each other again by themselves.
 
 ## Camera
 
+- **Open from:** The **กล้อง** (camera) button on the control bar
+- **What it does:** Turn the camera on and off, watch others and hide the camera box
+- **Who can use it:** Everyone · every plan
+- **Limits:** Only people who hear you see you
+
 Press **กล้อง** (camera) to turn it on and **ปิดกล้อง** to turn it off. The people who hear you see you.
 
 - The box “กล้องของ …” (camera of …) shows the people near you. Press a small picture to change the person, or press a face on
   the map.
 - Make it full screen to see everybody at once.
 - **ซ่อนกล่องกล้อง** (hide the camera box) hides the picture on your screen only. Your own camera stays on.
+- If the device has more than one camera, a button to change it shows while your camera is on, in the bar of a call or a
+  meeting and at the top of the camera box. On a phone or tablet it is **สลับกล้อง** (switch camera), between front and back.
+  On a computer it is **เลือกกล้อง** (choose camera), a list. The call goes on while you change.
 
 ## Share your screen
+
+- **Open from:** The **แชร์จอ** (share screen) button on the control bar
+- **What it does:** Share a screen, a window or a tab
+- **Who can use it:** Everyone · every plan
+- **Limits:** Only browsers that can share the screen
 
 Press **แชร์จอ** (share screen) and choose a screen, a window or a tab. The people who hear you see it. The button is there
 only in browsers that can share a screen. Press **หยุดแชร์** (stop sharing) when you finish.
@@ -101,6 +137,10 @@ When the device or the network is too slow, the app drops frames first, so that 
 
 ### Draw on a shared screen
 
+- **Open from:** The **วาด** (draw) button on a shared screen
+- **What it does:** Point and write on it with a laser, fading lines or permanent lines
+- **Who can use it:** Whoever is watching that screen · every plan
+
 Press **วาด** (draw) and choose a pen.
 
 | Pen                              | How long a line stays    |
@@ -114,6 +154,10 @@ shares presses it, and only your own lines otherwise. The person who shares can 
 at any time, which also removes the lasting lines of the others. Press **Esc** to stop drawing.
 
 ## Set the sound
+
+- **Open from:** The arrow beside the microphone, or **ตั้งค่าเสียง** (sound settings) in the side panel
+- **What it does:** Choose devices, reduce noise, push to talk and set the volume
+- **Who can use it:** Everyone, each on their own device · every plan
 
 Press the arrow beside the microphone button, or **ตั้งค่าเสียง** (sound settings) in the side panel.
 
@@ -135,6 +179,11 @@ people in a private talk or a group talk with you.
 
 ## Do not forget the microphone and the camera
 
+- **Open from:** **อื่น ๆ → ป้องกันลืมปิด** (more, forgotten-open protection)
+- **What it does:** Warn about or switch off a microphone, camera or screen left on
+- **Who can use it:** Everyone · every plan
+- **Limits:** Remembered in this browser
+
 Open **อื่น ๆ → ป้องกันลืมปิด** (do not forget) and choose a level. This browser remembers it.
 
 | Level                             | When something is on and you do not use it                                      |
@@ -154,12 +203,21 @@ the microphone in use after you muted it, open **อื่น ๆ → ป้อ�
 
 ### The floating window
 
+- **Open from:** **อื่น ๆ → เปิดหน้าต่างลอย** (more, open the floating window)
+- **What it does:** A small window over other apps that shows who speaks and turns your devices off
+- **Who can use it:** Everyone · every plan
+- **Limits:** Chrome and Edge on computers
+
 In Chrome and Edge on a computer, choose **อื่น ๆ → เปิดหน้าต่างลอย** (open the floating window). This small window stays above
 other apps. It shows who speaks and has the microphone, **ปิดกล้อง** (camera off), **หยุดแชร์จอ** (stop sharing) and
 **ปิดทั้งหมด**. If the browser allows it, the window opens by itself when you leave the tab with a microphone, camera or
 shared screen on, and closes when you come back.
 
 ## When you cannot hear each other
+
+- **Open from:** Read this when sound fails; the settings are under **ตั้งค่าเสียง**
+- **What it does:** Check the causes one by one and see what the app repairs itself
+- **Who can use it:** Everyone · every plan
 
 The app repairs many things by itself, so wait a moment first.
 
@@ -194,7 +252,16 @@ A picture of this text in **อื่น ๆ → แจ้ง/เสนอ** (re
 
 ## Chat
 
+- **Open from:** The **แชท** (chat) button on the control bar, or **Enter**
+- **What it does:** Write in rooms, groups and private messages
+- **Who can use it:** Everyone · every plan
+
 ### Record a short explanation
+
+- **Open from:** **แชท** → a room that takes files → **อัดคลิป** (record a clip)
+- **What it does:** Record camera, screen or voice and attach it to the chat
+- **Who can use it:** Everyone who may attach files · every plan
+- **Limits:** At most 60 seconds; counts against the house file space
 
 Switch off the room microphone, camera and screen share before recording. They remain off during preview.
 Browsers with Web Audio but no MediaRecorder can use **เริ่มอัดเสียง** to capture a local WAV voice clip.
@@ -207,7 +274,15 @@ Press **แชท** (chat) or the **Enter** key. Rooms and people are on the lef
 change the width, press **ขยายเต็มหน้า** (full page) to read on the whole screen, and press **Aa** to change the size of the
 text.
 
+When you open another screen, such as the house call, the meeting room, a game table, a window of the house or a menu of
+the control bar such as **อื่น ๆ** (more), the chat panel closes by itself. Press **แชท** again when you want it.
+
 ### Chat rooms and who can read them
+
+- **Open from:** **แชท**, the list on the left, and **ตั้งค่าห้องนี้** (settings of this room)
+- **What it does:** Make open rooms, private rooms or groups
+- **Who can use it:** Anyone makes open rooms and groups · private rooms need **สร้างห้องแชทส่วนตัว** (create private chat rooms) · every plan
+- **Limits:** Up to 3 open rooms per person; groups of 3 to 8
 
 | Place                                                   | Who can read it                                                                           | Who makes it                                                   |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -228,6 +303,13 @@ text.
 
 ### Write a message
 
+- **Open from:** The text box at the bottom of **แชท**
+- **What it does:** Format, mention, attach files and schedule a post
+- **Who can use it:** Everyone who may write in the room · every plan
+- **Limits:** 5 files at a time, 10 MB each; house file space by plan (Free 100 MB, Lite 500 MB, Team 1 GB, Business 3 GB, houses with the earlier full rights 10 GB)
+
+<!-- -->
+
 - **Enter** sends, **Shift+Enter** starts a new line, and **↑** in an empty box edits your last message.
 - The toolbar has bold, italic, strikethrough, links, lists, quotes and code, with shortcuts such as Ctrl+B (⌘B on a Mac).
 - Type **@** to mention a person, everybody in the room, the people online, or a role that the owner of the house made
@@ -239,6 +321,11 @@ The arrow beside the send button opens **ตั้งเวลาโพสต์
 has **แก้** (edit) and **ยกเลิก** (cancel). A message is not sent if you have left the house or the room by then.
 
 ### What you can do with a message
+
+- **Open from:** Press **⋯** on a message, right-click or long-press
+- **What it does:** React, thread, forward, save, pin, remind, edit and delete
+- **Who can use it:** Everyone · deleting others’ messages needs **ดูแลแชท** (look after chat) · every plan
+- **Limits:** You edit only your own messages
 
 Press **⋯** on the message, right-click it, or hold it on a touch screen.
 
@@ -261,13 +348,25 @@ every room that you can read. The magnifier in a room searches that room.
 
 ### Cards from GitHub
 
+- **Open from:** The owner adds repositories at **สมาชิก → ตั้งค่าบ้าน → GitHub**, then picks them in **ตั้งค่าห้องนี้**
+- **What it does:** Pull request, CI and deploy cards in chat, with the notices each person chooses
+- **Who can use it:** Only the owner adds repositories · everyone in the room reads the cards · every plan
+- **Limits:** The system operator must set GitHub up first
+
 A chat room can show the pull requests, CI runs and deploys of a repository as cards that update in place, if the operator
 set up GitHub. The owner of the house adds the repository in **สมาชิก → ตั้งค่าบ้าน → GitHub** (members, house
 settings). Then the people who look after a chat room choose in **ตั้งค่าห้องนี้** (settings of this room) what that room
-receives. Everybody chooses for themselves whether to be notified about everything, only
+receives. Updates from one repository that arrive one after another form one block: the repository is named once in the header, then
+each update is a row of two lines with an icon for its kind, a coloured dot (green done, red needs a look, purple
+running) and a word for its status. Tap a row to see the whole name and the buttons that open it. A message in between, another
+repository or a new day starts a new block. Everybody chooses for themselves whether to be notified about everything, only
 about failures, or not at all. The steps for the operator are in [Team integrations](../team-integrations.en.md).
 
 ## The board of the house
+
+- **Open from:** **งาน → บอร์ด** (work, board)
+- **What it does:** Stick notes, draw, use the whiteboard and share files
+- **Who can use it:** Everyone · removing others’ things needs **ดูแลบอร์ด โน้ต ไฟล์** (look after board, notes, files) · every plan
 
 Open **งาน → บอร์ด** (tasks, board). The tab **งาน** beside it holds the [task boards](task-boards.en.md), which are something
 else.
@@ -277,15 +376,21 @@ else.
   newest notes and the pinned ones, up to 6. Older notes are deleted.
 - **ไวท์บอร์ด** (whiteboard): everybody draws at the same time. It keeps the last 800 strokes. Anybody can press
   **ล้างกระดาน** (clear the board).
-- **วาดทายคำ** (draw and guess) is a game. See [Play together](play.en.md).
 - **ไฟล์** (files) lists the files shared in the house.
+
+Draw and guess is a game: open it from **เล่น → วงเกม**, not from the board. See [Play together](play.en.md#draw-and-guess).
 
 Writers pin and delete their own notes. People with the right **ดูแลบอร์ด โน้ต ไฟล์** (look after board, notes and files) can
 do it for everybody's.
 
 ## Votes
 
-Open **กิจกรรม → โหวต** (activities, votes) and press **＋ สร้างใหม่** (new).
+- **Open from:** **เล่น → กิจกรรม → เพื่อน → โหวต** (play, activities, friends, votes)
+- **What it does:** Run polls, sign-up lists, anonymous questions and time polls
+- **Who can use it:** Everyone creates and answers · the author or a board keeper closes or deletes · every plan
+- **Limits:** Open for up to 30 days
+
+Open **เล่น → กิจกรรม → โหวต** (activities, votes) and press **＋ สร้างใหม่** (new).
 
 | Kind                                   | Good for                                                                                                       |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -300,6 +405,11 @@ last one puts a card with the vote on everybody's map. The house keeps the resul
 
 ## Music in the house
 
+- **Open from:** The card **เพลงในบ้าน** (house music) at the bottom of the side panel
+- **What it does:** Listen to one shared YouTube queue
+- **Who can use it:** Everyone adds, plays, pauses and skips · every plan
+- **Limits:** Queue of 100; search and playlists need setup by the system operator
+
 Open the card **เพลงในบ้าน** (music in the house) at the bottom of the side panel.
 
 1. Paste a YouTube link and press **+ เพิ่มเข้าคิว** (add to the queue). The queue holds 100 songs.
@@ -311,11 +421,21 @@ the operator set up the YouTube search. Each person has 20 searches and 60 playl
 
 ## Room and table links
 
+- **Open from:** **นัด → ประชุม** (plan, meet), or **ชวนเพื่อน** (invite friends) at the head of a game table
+- **What it does:** Copy a link to a room or table for members
+- **Who can use it:** Members of the house · every plan
+- **Limits:** The receiver must already be in the house; a locked room still needs a knock
+
 In **นัด → ประชุม**, or in **ชวนเพื่อน** at a game table, copy the member link. A member follows it and confirms before
 entering. Locked rooms still require a knock. For visitors from outside the house, choose **เปิดห้องรอแขก** and
 approve each person individually.
 
 ### Temporary guest sessions
+
+- **Open from:** The button **เปิดห้องรอแขก** (open a guest waiting room)
+- **What it does:** Let people outside the house talk by link, approved one by one
+- **Who can use it:** A member hosts · every plan
+- **Limits:** 8 people including the host; ends when the host leaves
 
 Share the guest link and keep the host page open. Check display names with your guests before approving them.
 Anyone with the link can request entry. Up to eight people including the host can join for one hour.
@@ -326,6 +446,11 @@ spectate at chip tables. Remove individual guests or end the session for everyon
 host page ends the session.
 
 ## Plan a time to meet
+
+- **Open from:** **นัด → นัดวง** (plan, gatherings)
+- **What it does:** Invite the whole house, answer, queue and repeat weekly
+- **Who can use it:** Everyone creates and answers · only the owner links a LINE group · every plan
+- **Limits:** 1 to 50 people
 
 This is an open call to the whole house to play or to talk: whoever has time says so. To invite people by name, to repeat it in
 other ways or to find a time that suits everybody, use the [calendar of the house](calendar.en.md), which shows these plans too.
@@ -348,10 +473,27 @@ lists the others quietly. The LINE group gets at most 40 messages a day, 20 of t
 
 ## Notifications
 
+- **Open from:** The bell at the top right
+- **What it does:** Messages, calls, invitations and work for you in one list
+- **Who can use it:** Everyone · every plan
+- **Limits:** 30 entries for 7 days on this device
+
 The bell at the top right collects messages, calls, invitations and tasks for you. This device keeps the last 30 for 7
 days. Press one to go to it.
 
+### While you were away (ระหว่างที่คุณไม่อยู่)
+
+- **Open from:** Appears by itself when you come back; open it again from the bell
+- **What it does:** Sums up what happened since this device left, such as mentions of you and comments on your notes. Press a row to go there, or **ดูทีหลัง** (later)
+- **Who can use it:** Everyone · every plan
+- **Limits:** Shows after more than 3 hours away when something is new, once per visit, per device
+
 ### Get them with the house closed
+
+- **Open from:** The bell → **ตั้งค่าแจ้งเตือน** (notification settings) → **แจ้งเตือนบนเครื่องนี้** (notify on this device)
+- **What it does:** Receive push notifications with the house closed
+- **Who can use it:** Everyone · every plan
+- **Limits:** 4 devices per person; iPhone and iPad need the home screen icon first
 
 1. Press the bell, then **ตั้งค่าแจ้งเตือน** (notification settings).
 2. Turn on **แจ้งเตือนบนเครื่องนี้** (notify this device) and allow it in the browser.
@@ -379,6 +521,11 @@ set up on the server.
 
 ### Get them by e-mail
 
+- **Open from:** **บัญชีของฉัน** (my account) on the home page, or from the bell
+- **What it does:** Get e-mail about leave, appointments and your account
+- **Who can use it:** Everyone with a linked account · every plan
+- **Limits:** Only when the system operator has e-mail switched on
+
 What you should not miss can also go to your e-mail address: a [leave request](house-owner.en.md#leave-requests) waits for
 you or was answered, somebody invited you to an [appointment](calendar.en.md#notices) or changed its time, you became the owner
 of a house, you were removed, or the team answered a report of yours.
@@ -399,6 +546,10 @@ of a house, you were removed, or the team answered a report of yours.
 
 ## Status, focus and do not disturb
 
+- **Open from:** Your face button on the control bar
+- **What it does:** Set your status, focus or do not disturb
+- **Who can use it:** Everyone · every plan
+
 Press your face in the control bar to set your status. The label **กำลังทำอะไรอยู่** (what I am doing) takes 24 characters and
 stays for 8 hours.
 
@@ -411,6 +562,13 @@ stays for 8 hours.
 | Calls, call-overs and invitations        | They still ring and pop up             | They cannot reach you. The caller sees that you are on do not disturb                                 |
 | Chat sounds                              | Silent                                 | Silent. Messages wait in the bell                                                                     |
 | When it ends                             | When you press the button again        | After 30 minutes, 1 hour, at 8 the next morning, or when you press **ปิด** (off) in the bar at the top |
+
+## Break reminder (เตือนพักสายตา)
+
+- **Open from:** The window **พักสายตาหน่อยไหม** (time for a break?) appears by itself while you are in the house
+- **What it does:** Reminds you to rest. **พักสักครู่** (take a break) mutes you and sets you away; **เล่นต่อ** carries on. Choose **1 ชั่วโมง**, **2 ชั่วโมง** or **ไม่ต้องเตือน** (never) in the window
+- **Who can use it:** Everyone · every plan
+- **Limits:** Every 2 hours by default, remembered on this device, changed from the reminder window
 
 ## Limits
 

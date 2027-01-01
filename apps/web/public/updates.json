@@ -13,6 +13,55 @@
     ]
   },
   {
+    "id": "camera-switch-in-call",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปลี่ยนกล้องระหว่างคอลได้",
+      "เมื่อเปิดกล้องและเครื่องมีกล้องมากกว่าหนึ่งตัว บนโทรศัพท์กด สลับกล้อง เพื่อเปลี่ยนระหว่างกล้องหน้ากับกล้องหลัง บนคอมพิวเตอร์กด เลือกกล้อง แล้วเลือกจากรายชื่อ โดยไม่ต้องวางสาย"
+    ],
+    "en": [
+      "Change camera during a call",
+      "While your camera is on and the device has more than one, press สลับกล้อง (switch camera) on a phone to turn between the front and back cameras, or เลือกกล้อง (choose camera) on a computer to pick from a list. The call goes on."
+    ]
+  },
+  {
+    "id": "chat-closes-on-other-screen",
+    "day": null,
+    "kind": "fixed",
+    "th": ["แชทไม่ค้างทับหน้าอื่นแล้ว", "เมื่อเปิดคอลทั้งบ้าน ห้องประชุม โต๊ะเกม หน้าต่างอื่นของบ้าน หรือเมนูบนแถบด้านล่าง แผงแชทจะปิดให้เอง"],
+    "en": [
+      "Chat no longer stays on top of other screens",
+      "The chat panel now closes by itself when you open the house call, a meeting room, a game table, another window of the house or a menu of the bottom bar."
+    ]
+  },
+  {
+    "id": "github-feed-rows",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "อัปเดต GitHub ในแชทเป็นแถวแน่น และตั้งค่า GitHub ของบ้านเห็น 2 ขั้น",
+      "อัปเดตของ repo เดียวกันรวมเป็นกลุ่ม อัปเดตละ 2 บรรทัด กดดูชื่อเต็มและปุ่มเปิดได้ หน้าตั้งค่าบ้านมีปุ่ม ไปติ๊กที่ GitHub กับ ดึงรายชื่อมาเลือก ไม่ต้องกดโหลดเอง"
+    ],
+    "en": [
+      "GitHub updates in chat are compact rows, and house settings show two steps",
+      "Updates from one repository are grouped, two lines each, with the whole name and the open buttons on a tap. House settings have go-and-tick-on-GitHub and fetch-the-list buttons, with nothing to reload by hand."
+    ]
+  },
+  {
+    "id": "walkway-warning",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "วางของแล้วปิดทางเดิน ระบบจะเตือน",
+      "หลังวางหรือย้ายของตอนแต่งบ้าน ถ้ามีประตูหรือที่นั่งที่เดินไปไม่ถึง แผนที่จะแสดงจุดนั้น แล้วเลือกได้ว่า ย้ายไปที่ว่างใกล้สุด หรือ ปล่อยไว้"
+    ],
+    "en": [
+      "A warning when furniture blocks the way",
+      "After you place or move a piece while decorating, if a door or a seat can no longer be reached, the map marks it. Choose ย้ายไปที่ว่างใกล้สุด (move to the nearest free spot) or ปล่อยไว้ (leave it)."
+    ]
+  },
+  {
     "id": "one-game-art-credit",
     "day": null,
     "kind": "improved",

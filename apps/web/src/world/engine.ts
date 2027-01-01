@@ -188,6 +188,7 @@ import { seatDepth, seatPose, seatSlots, showsLegs } from './seat';
 import { indexFeet } from './table-top';
 import { fitTag } from './tag-fit';
 import { overTops, type TopPiece } from './top-order';
+import { WalkWatch } from './walkway-watch';
 
 export const EMOJI: Record<Emote, string> = {
   wave: '👋',
@@ -2553,8 +2554,10 @@ export class World {
       );
       if (!hit) return;
       const v = this.nextTurn(hit.id);
-      if (v) this.c.house.send({ t: 'decor.set', id: hit.id, turn: v.turn, flip: v.flip });
-      else this.c.onTurnBlocked?.();
+      if (v) {
+        this.walk.watch({ id: hit.id, item: hit.item, x: hit.x, y: hit.y, turn: v.turn });
+        this.c.house.send({ t: 'decor.set', id: hit.id, turn: v.turn, flip: v.flip });
+      } else this.c.onTurnBlocked?.();
     };
     // Escape works even from the search box
     const esc = (e: KeyboardEvent) => {
@@ -2913,6 +2916,7 @@ export class World {
     this.indexDecor();
     if (this.display === 'map') this.loadDecorArt();
     this.markDecor();
+    this.walk.settle(list);
     // pieces of a pack that has not loaded yet: fetch its list, then look at the same pieces again (a new array: the index is kept per array)
     const items = list.map((p) => p.item);
     if (packsMissing(items))
@@ -2997,6 +3001,7 @@ export class World {
     // a fused plan (compact-c) makes the first house's map only the building: its art and geometry follow the layout
     A.useMap(layout.map === 'v3' ? 'v3' : this.c.house.map.value, layout.fuse);
     this.layout = layout;
+    this.walk.clear();
     this.syncAudience();
     this.geo = derive(layout);
     this.geoClosed = derive(layout, { closed: true });
@@ -4360,8 +4365,41 @@ export class World {
     g.strokeRect(gx - 0.5, gy - pic.h - 0.5, pic.w + 1, pic.h + 1);
   }
 
+  /** After a drop while decorating: does the piece close a way? (The marks are drawn by walkway-drop.ts.) */
+  readonly walk = new WalkWatch({
+    pieces: () => this.decor,
+    scene: () => ({
+      geo: this.geo,
+      walls: A.SOLIDS,
+      doorways: [A.MAP.meetDoor, A.MAP.whisperDoor],
+      start: this.entrance(),
+      away: this.liveCars,
+    }),
+    mayStand: (p, x, y) => {
+      const d = this.itemOf(p);
+      return !!d && this.validAt(d, p.turn ?? 0, x, y, p.id, p.w, p.h);
+    },
+    move: (p, x, y) => {
+      this.c.house.send({ t: 'decor.move', id: p.id, x, y });
+      this.decor = this.decor.map((q) => (q.id === p.id ? { ...q, x, y } : q));
+      this.markDecor();
+    },
+    mark: (value) => {
+      this.hook('walkway', value);
+      this.wake();
+    },
+  });
+  private drawWalk: ((g: CanvasRenderingContext2D) => void) | null = null;
+
   setDecorMode(on: boolean) {
     this.endLook();
+    if (on)
+      import('./walkway-drop')
+        .then((m) => {
+          this.drawWalk = (g) => this.walk.result && m.drawWalkway(g, this.walk.result);
+        })
+        .catch(() => {});
+    else this.walk.clear();
     this.decorMode = on;
     // test hook: the keys decorate (E picks up, R turns, F flips) once the panel's effect has switched this on
     this.hook('decorMode', on ? '1' : '0');
@@ -4604,6 +4642,7 @@ export class World {
     } else {
       const gh = this.ghostNow();
       if (!gh || !this.validAt(gh.d, gh.turn, gh.x, gh.y, p.id, gh.sw, gh.sh)) return this.c.onMoveBlocked?.();
+      this.walk.watch({ id: p.id, item: p.item, x: gh.x, y: gh.y, turn: gh.turn });
       this.c.house.send({
         t: 'decor.move',
         id: p.id,
@@ -4782,6 +4821,7 @@ export class World {
       const old = decorSize(r.d, r.turn, p.w, p.h);
       // a valid size is sent; anywhere else it snaps back
       if (this.validAt(r.d, r.turn, r.x, y, p.id, r.w, r.h) && (r.w !== old.w || r.h !== old.h)) {
+        this.walk.watch({ id: p.id, item: p.item, x: r.x, y, w: r.w, h: r.h });
         this.c.house.send({ t: 'decor.move', id: p.id, x: r.x, y, w: r.w, h: r.h });
         this.decor = this.decor.map((q) => (q.id === p.id ? { ...q, y, w: r.w, h: r.h } : q));
         this.markDecor();
@@ -4803,6 +4843,7 @@ export class World {
       }
       // a valid spot moves it; anywhere else it snaps back
       if (gh && p && this.validAt(gh.d, gh.turn, gh.x, gh.y, p.id, gh.sw, gh.sh) && (gh.x !== p.x || gh.y !== p.y)) {
+        this.walk.watch({ id: p.id, item: p.item, x: gh.x, y: gh.y });
         this.c.house.send({ t: 'decor.move', id: p.id, x: gh.x, y: gh.y });
         // show it there at once; the server's answer replaces this list
         this.decor = this.decor.map((q) => (q.id === p.id ? { ...q, x: gh.x, y: gh.y } : q));
@@ -4822,6 +4863,7 @@ export class World {
     if (gh && this.validAt(gh.d, gh.turn, gh.x, gh.y)) {
       const { turn, flip } = gh;
       const layer = this.placeLayer.value;
+      this.walk.watch({ item: gh.d.id, x: gh.x, y: gh.y, turn });
       this.c.house.send({
         t: 'decor.add',
         item: gh.d.id,
@@ -4935,6 +4977,7 @@ export class World {
     if (this.decor.length >= (this.c.house.area.value ? AREA_DECOR_MAX : MAX_DECOR)) return 'full';
     const pic = decorSize(d, p.turn, p.w, p.h);
     const send = (x: number, y: number, desk?: number) => {
+      if (desk === undefined && this.decorMode) this.walk.watch({ item: p.item, x, y, turn: p.turn, w: p.w, h: p.h });
       this.c.house.send({
         t: 'decor.add',
         item: p.item,
@@ -7193,7 +7236,10 @@ export class World {
       }
       g.globalCompositeOperation = 'source-over';
     }
-    if (this.decorMode) this.drawDecorTools(g, img);
+    if (this.decorMode) {
+      this.drawDecorTools(g, img);
+      this.drawWalk?.(g);
+    }
     if (this.deskEdit.value !== null) this.drawDeskEdit(g, img);
     if (this.carry) this.drawCarryGhost(g, img, now);
     this.placeToolbar(img !== null);

@@ -10,6 +10,11 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 
 ## Start a game
 
+- **Open from:** **เล่น → วงเกม** (play, game tables), then **เข้าวง** (go to the table)
+- **What it does:** Pick a table, sit, invite friends or bots and start
+- **Who can use it:** Everyone · opening a new table needs **จัดวงเกม** (manage game tables) · every plan
+- **Limits:** Chips have no monetary value
+
 1. Press **เล่น → วงเกม** (play, game tables) in the main menu. The window shows every table in the house, and the games
    that have no table yet. Filter it with **ทั้งหมด** (all), **มีคนเล่น** (being played) and **วงว่าง** (free tables).
 2. Press **เข้าวง** (go to the table) on a card. The game opens at once. You do not have to walk there, and your character
@@ -22,6 +27,10 @@ A new house has one Pok Deng table and one dummy table. If the game you want has
 เกม** (how to play, games) at the bottom of the side panel.
 
 ### Private tables and player blocks
+
+- **Open from:** **สิทธิ์เข้าวง** (who may enter) when creating or editing a table · block at **เล่น → วงเกม → เล่นข้ามวัน · ทัวร์นาเมนต์ → บล็อกผู้เล่น**
+- **What it does:** Limit who plays and watches, and block invitations between two people
+- **Who can use it:** Private tables need **จัดวงเกม** · anyone can block · every plan
 
 Members with the tables permission can expand **สิทธิ์เข้าวง** when creating a table or editing its rules between rounds.
 Enable **วงส่วนตัว** to pick who may play and watch, or leave the table open and block individual members. Saving removes
@@ -38,6 +47,11 @@ private table grants, so a returning member needs to be added again.
 
 ### Correspondence games and tournaments
 
+- **Open from:** **เล่น → วงเกม → เล่นข้ามวัน · ทัวร์นาเมนต์** (correspondence games and tournaments)
+- **What it does:** Play XO or Thai checkers over days and run knockouts
+- **Who can use it:** Everyone · every plan
+- **Limits:** 24 or 72 hours a move; no chips
+
 1. Choose **เล่น → วงเกม → เล่นข้ามวัน · ทัวร์นาเมนต์ → ชวนเล่น** and select XO or Thai checkers and 24 or 72 hours per turn.
 2. Invite one friend for a duel, or three or seven for a knockout tournament. The host plays first and players are paired
    in selection order. Only invited members see the event.
@@ -52,6 +66,12 @@ include that member.
 
 ### Other ways in
 
+- **Open from:** **ตั้งวง** (start a table) on the control bar, a game set in the house, the game icon beside a name, or an invitation card
+- **What it does:** Reach a table from where you are
+- **Who can use it:** Everyone · every plan
+
+<!-- -->
+
 - **ตั้งวง** (start a game) in the control bar. A card says **ร่วมเล่น** (join) when somebody plays, or **เปิดวงเล่น** (open
   and play) when nobody does.
 - A board-game set that stands in the house. Walk up to it or click it, then choose **นั่งเล่น** (sit and play) or
@@ -61,11 +81,20 @@ include that member.
 
 ### Watch friends play
 
+- **Open from:** Open a table without sitting; when full press **เข้าชม** (watch)
+- **What it does:** Watch and take a seat when one is free
+- **Who can use it:** Everyone, except private tables without access · every plan
+- **Limits:** 24 devices per table
+
 Open a table without sitting down, and you watch. When every seat is taken, the button in **วงเกม** becomes **เข้าชม**
 (watch). The top of the table shows the faces of the people who watch. They see only what everybody may see, and they can
 sit down when a seat is free between rounds. One table can be open on 24 devices at once, players and watchers together.
 
 ### Talk while you play
+
+- **Open from:** Sit at a table; the microphone is at the head of the table
+- **What it does:** Talk with the players wherever your characters are
+- **Who can use it:** People seated at the same table · every plan
 
 People who sit at the same table hear each other, whatever room their characters are in, as long as they keep the game
 open. The microphone button at the top of the table is the same microphone as in the control bar. People who watch hear
@@ -73,6 +102,11 @@ only the people around them on the map, as always. Somebody in a private talk or
 spy game also has **แชทในวง** (table chat), which only the people at that table see.
 
 ### Invite friends
+
+- **Open from:** **ชวนเพื่อน** (invite friends) at the head of the table
+- **What it does:** Call people who are in the house to your table
+- **Who can use it:** Whoever is at the table · every plan
+- **Limits:** 30 seconds to answer; not people on do not disturb
 
 1. Press **ชวนเพื่อน** (invite) at the top of the table.
 2. Pick people who are in the house now. You can pick several, but not more than there are free seats.
@@ -84,12 +118,23 @@ tell the whole house, use **ชวนตั้งวง** (call for players) in 
 
 ### Play with bots
 
+- **Open from:** Sit, then choose a bot on a free seat
+- **What it does:** Fill the table with bots and choose their level
+- **Who can use it:** Everyone seated · every plan
+- **Limits:** สีไหนเอ่ย has no bots; tables with bots off refuse them
+
 Sit down first, then choose a bot at a free seat. Most games have three levels: **มือใหม่** (beginner), **ใจถึง** (bold) and
 **เซียน** (expert). Dummy calls them **บอทมือใหม่**, **บอทใจกล้า** and **บอทเซียน**. The stumps game calls them **สายชิล**
 (easy-going), **สายลุย** (daring) and **สายเทพ** (master). Chess and makruk have the beginner level only. Bots get up by
 themselves when no person is left at the table. “เล่นกับคนเท่านั้น” (people only) at the top means that bots are off there.
 
 ### When time runs out, or you close the game
+
+- **Open from:** In the game, **กลับเข้าบ้าน** (back to the house) or **ลุกจากวง** (leave the table) at the head of the table
+- **What it does:** What the game plays for you and when you lose your seat
+- **Who can use it:** Every player · every plan
+
+<!-- -->
 
 - The seat whose turn it is shows a countdown. When it ends, the system makes one move for that player. The table of
   [the nine games](#the-nine-games) lists what it does.
@@ -102,6 +147,10 @@ themselves when no person is left at the table. “เล่นกับคน�
   the button **ขอชนะ** (claim the win) appears.
 
 ### Start over
+
+- **Open from:** **เริ่มใหม่** (start over) at the head of the table
+- **What it does:** Reset the board and scores with the same seats
+- **Who can use it:** Seated players, all must agree · every plan
 
 In every game, a person who sits at the table can press **เริ่มใหม่** (start over) at the top and confirm it. Everybody who
 is seated has to agree within 30 seconds. Bots agree by themselves. Then the board and the numbers of wins go back to 0, and
@@ -127,6 +176,10 @@ Only Pok Deng uses chips. The other games count points or boards won. The number
 
 ### Board games for two
 
+- **Open from:** **เล่น → วงเกม**, then XO, checkers or chess
+- **What it does:** Play two-player matches
+- **Who can use it:** Everyone · every plan
+
 XO, checkers and both kinds of chess are played as a match. The side that first wins enough boards wins the match, and the
 sides take turns to start. Press a piece to see where it can go, then press the square.
 
@@ -141,6 +194,11 @@ sides take turns to start. Press a piece to see where it can go, then press the 
 
 ### Dummy
 
+- **Open from:** **เล่น → วงเกม** → dummy
+- **What it does:** Build card sets and knock
+- **Who can use it:** Everyone · every plan
+- **Limits:** 2 to 4 players
+
 In your turn, draw from the pile, or press a card of the open pile to take it into a set with cards from your hand. This is
 called เกิด (being born). Then choose 3 cards or more to lay a set, or press a set on the table to add to it, which works once
 you are born. Discard one card to end the turn. A line on the table says what you can do now. When your hand can knock, the
@@ -149,6 +207,11 @@ button **น็อค!** (knock) appears by itself and names the card to put fac
 not chips.
 
 ### Pok Deng
+
+- **Open from:** **เล่น → วงเกม** → Pok Deng
+- **What it does:** Play against the dealer with house chips
+- **Who can use it:** Everyone · every plan
+- **Limits:** 2 to 9 players; chips have no monetary value
 
 1. Press a free seat, then **นั่งลงเล่น** (sit down to play). The table takes its number of chips from your balance and puts
    them in front of you, 1,000 at first.
@@ -167,6 +230,10 @@ that it was fair) to see that no card was changed.
 
 ### Find the spy
 
+- **Open from:** **เล่น → วงเกม** → find the spy
+- **What it does:** Ask questions to find who does not know the place
+- **Who can use it:** Everyone · every plan
+
 Everybody gets a card with a place and a role, except the spy, who does not know the place. Ask and answer by voice or chat
 until you are sure.
 
@@ -181,12 +248,21 @@ choose 20, 30 or 40 places and 5, 8, 10 or 12 minutes.
 
 ### Stumps in the forest
 
+- **Open from:** **เล่น → วงเกม** → stumps in the forest
+- **What it does:** Race for fruit with secret simultaneous picks
+- **Who can use it:** Everyone · every plan
+
 There is one tree stump fewer than there are players. Everybody chooses in secret at the same time: pick the fruit of a
 stump, steal the basket of a friend, or put your own basket in the burrow. When two people choose the same stump, nobody gets
 it. Nobody can steal from a burrow, but you rest for one round. A set of three kinds of fruit is worth 5 points, a single
 fruit 1 point, and a golden cone 2 points.
 
 ### สีไหนเอ่ย (colour clue)
+
+- **Open from:** **เล่น → วงเกม** → สีไหนเอ่ย
+- **What it does:** Give word clues for a colour and let friends pin the grid
+- **Who can use it:** Everyone · every plan
+- **Limits:** No bots
 
 The clue giver picks one of four secret colours on a board of 32 by 18 (rows ก to ส, columns 1 to 32) and gives a clue of
 one word. Everybody else places one pin. The clue giver may add up to two words, or nothing. Then everybody places a second
@@ -205,9 +281,14 @@ hides the others' pins while you guess, or the row and column names, on your scr
 
 ## Draw and guess
 
+- **Open from:** **เล่น → วงเกม**, then the draw and guess card, or **ตั้งวง** on the control bar
+- **What it does:** One draws, the others type guesses
+- **Who can use it:** Everyone · whoever started, or a holder of **จัดวงเกม**, can end early · every plan
+- **Limits:** 2 to 12 players; no chips
+
 Draw and guess needs no table, and 2 to 12 people can play.
 
-1. Open **วง → วาดทายคำ** (games, draw and guess). The game opens full screen and you are in the circle already: there is no join button to press.
+1. Open **เล่น → วงเกม** (play, game tables) and press the draw and guess card, or press **ตั้งวง** (start a table) on the control bar,. The game opens full screen and you are in the circle already: there is no join button to press.
 2. Choose whether everybody draws 1, 2 or 3 times. Press **หมวดคำ** (word categories) to pick the categories you want (there are
    20, such as animals, food and sweets, jobs, places in Thailand) and how hard the words are: ง่าย (easy), ปานกลาง (medium), ยาก
    (hard) or ผสม (mixed). With no category chosen every category is used. There you can also switch on **รอบสายฟ้า** (lightning round): 40 seconds to
@@ -224,6 +305,11 @@ chips. The person who started the game, or anybody with the right **จัดว
 
 ## Open tables and set the rules
 
+- **Open from:** Side panel, **จัดการ → จัดวง** (manage, set up tables)
+- **What it does:** Add tables, change rules, allow bots and close tables
+- **Who can use it:** The right **จัดวงเกม** · others can read the rules · every plan
+- **Limits:** A house keeps at least one table
+
 People with the right **จัดวงเกม** (manage game tables) press **จัดการ** (manage) next to the heading **ห้อง** (rooms) in the
 side panel, then **จัดวง** (tables).
 
@@ -239,6 +325,11 @@ own table, and to close that table you delete the set. Other members can press t
 **กติกาวง** (the rules), but not to change them.
 
 ## Chips and the league
+
+- **Open from:** **เล่น → ลีก** (play, league)
+- **What it does:** Take daily chips, transfer, lend and read the league table
+- **Who can use it:** Everyone · every plan
+- **Limits:** Chips have no monetary value and cannot be bought or cashed
 
 Chips are for the Pok Deng tables and for the shop of fight mode. Each house counts its own. Your number of chips is in the
 top right corner. When a narrow screen leaves it out, look in **ลีก → ชิปของฉัน** (league, my chips).
@@ -259,6 +350,10 @@ The window **ลีก** counts only games with chips. **ตารางลี�
 as “ล้อมวงครั้งแรก” for the first round that you finish.
 
 ## Activities in the house
+
+- **Open from:** **เล่น → กิจกรรม** (play, activities), or the star button on the map
+- **What it does:** Quick invites, gifts, missions, group photos, what you missed, garden, pet and more
+- **Who can use it:** Everyone · every plan
 
 Open **เล่น → กิจกรรม** (play, activities) and choose the group for friends, office or home. On a phone, the star button on
 the map opens the same window, and the simple view has it too. Every member can use the activities without a special
@@ -284,7 +379,19 @@ right.
 - Votes and house music are in [Talk and chat](talk-and-chat.en.md). The lift, the weather and the wardrobe are in
   [The house and its rooms](house.en.md).
 
+### What you missed (เรื่องที่พลาด)
+
+- **Open from:** **เล่น → กิจกรรม → เพื่อน → เรื่องที่พลาด** (play, activities, friends, what you missed)
+- **What it does:** Mentions, house-wide messages, notes, gifts, private messages and coming appointments since your last visit on this device
+- **Who can use it:** Everyone · every plan
+- **Limits:** Shows the latest entries only, counted from this device’s last visit
+
 ## Fight mode
+
+- **Open from:** Your face button → **เปิดโหมดต่อสู้** (fight mode on)
+- **What it does:** Cartoon play fights with others who switched it on
+- **Who can use it:** Everyone, when the house allows it · every plan
+- **Limits:** 2D map only
 
 Fight mode is play fighting, like in a cartoon. There is no blood, and you can only hit people who have it on too. It works
 only on the 2D map.
@@ -303,6 +410,12 @@ only on the 2D map.
 
 ### Power, falling and guarding
 
+- **Open from:** In fight mode, **F** hits and holding **G** guards (the **ป้องกัน** button on phones)
+- **What it does:** How power, falling and guarding work
+- **Who can use it:** People in fight mode · every plan
+
+<!-- -->
+
 - Everybody has 100 power. A bare hand takes 5. Power starts to come back when nobody has hit you for 8 seconds, 5 each
   second.
 - Without power you fall for 4 seconds. Then you get up in the same place with full power, and nobody can hit you for 3
@@ -312,6 +425,11 @@ only on the 2D map.
 - A fall costs no chips and no things, and nothing keeps a score.
 
 ### The shop
+
+- **Open from:** Press **B**, or use a shop table in the house
+- **What it does:** Buy fight items with chips
+- **Who can use it:** People in fight mode · every plan
+- **Limits:** Some items are sold only at the shop table
 
 Press **B** to get things with chips. A shop table that stands in the house is 20% cheaper and has three special things. A
 thing works a number of times. You can press **เติม** (refill) before it runs out.
@@ -338,12 +456,21 @@ The last three rows are sold only at a shop table in the house, at the full pric
 
 ### Where nobody can hit
 
+- **Open from:** The fight rules at **สมาชิก → ตั้งค่าบ้าน**
+- **What it does:** Which places and states are safe
+- **Who can use it:** Applies to everyone · the owner or co-owner changes it · every plan
+
 At first, fighting is off in meeting rooms and in work rooms. A work room is a room with an office chair in it. People on do
 not disturb, in focus mode, in a private talk, a group talk or the house call, or sitting in a car can neither hit nor be hit.
 The owner and co-owners change this in **สมาชิก → ตั้งค่าบ้าน → ต่อสู้** (members, house settings, fighting): they can allow it
 in meeting rooms or work rooms, or switch it off in the whole house.
 
 ## Cars
+
+- **Open from:** Walk to a car and press **ขึ้นรถ** (get in) or **E**
+- **What it does:** Drive or ride along
+- **Who can use it:** Anyone rides · placing cars needs **แต่งบ้าน** · every plan
+- **Limits:** Outdoors only; 2 or 4 seats
 
 People with the right **แต่งบ้าน** (decorate) place cars from the category **รถ** (cars). There are 26 models, with 2 or 4
 seats. Cars stand and drive only in the open, outside rooms and corridors.
@@ -358,6 +485,12 @@ People in a car hear only each other. Nobody can sit in a car that stands in [an
 
 ## Seats, poses and snacks
 
+- **Open from:** Press seats or things on the map, and the control bar
+- **What it does:** Sit, pose, throw and snack
+- **Who can use it:** Everyone · every plan
+
+<!-- -->
+
 - **Sit**: walk up to a chair, a sofa, a seesaw or a spring horse and press **E**. A seesaw has two seats, and rocks while
   somebody sits on it. Walk away to stand up.
 - **Poses**: press **ความรู้สึก** (feelings) in the control bar and choose one under **ท่าทาง** (poses). There are 11, such as
@@ -366,10 +499,14 @@ People in a car hear only each other. Nobody can sit in a car that stands in [an
   choose the person, press them first. This takes no power.
 - **Snacks**: press **E** at a fridge and choose from the list what to take: a vegetable, a fruit or a bottle of beer (arrows choose, **E** or **Enter** takes it, **Esc** or walking away closes the list), or at a coffee machine to make coffee.
   Friends see it in your hand. Press **E** again to eat or drink it.
-- **Vegetables from the garden**: open **กิจกรรม → บ้าน → ของใช้ → ตู้เย็น** (activities, home, things, fridge) and press
+- **Vegetables from the garden**: open **เล่น → กิจกรรม → บ้าน → ของใช้ → ตู้เย็น** (activities, home, things, fridge) and press
   **หยิบกิน** (eat one).
 
 ## The house journal
+
+- **Open from:** Your face at the end of the main menu
+- **What it does:** See your level and pins from taking part, and wear one
+- **Who can use it:** Everyone, their own journal only · every plan
 
 Press your own face at the bottom of the main menu to open **สมุดประจำบ้าน** (the house journal). It counts a day when you
 write in the house chat, leave a note, add a song, plan an event, answer an event, start a game with a friend, or thank
@@ -399,6 +536,11 @@ list. Press **ขอบคุณ** (thank) next to a friend in the window **ส�
 somebody thanked them, but not who. Levels and badges give no chips and no rights.
 
 ## Festivals and the New Year countdown
+
+- **Open from:** **อื่น ๆ → เพิ่มเติม → เทศกาลของบ้าน** (more, extras, house festivals), or **เล่น → กิจกรรม → บ้าน → ปฏิทินเทศกาล** and **เทศกาล**
+- **What it does:** See the festival calendar, collect keepsakes together and set off New Year fireworks
+- **Who can use it:** Everyone takes part · the owner or co-owner turns festivals on · every plan
+- **Limits:** Festivals start off; the countdown appears by itself from 29 December to 2 January
 
 A house has 16 festivals. They are off at first. The owner or a co-owner switches them on in **อื่น ๆ → เพิ่มเติม →
 เทศกาลของบ้าน** (more, more options, house festivals). Then everybody helps to add three things and unlock a souvenir. The
