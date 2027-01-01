@@ -27,7 +27,7 @@ import { lazyOf } from '../lib/lazy';
 import { markStale } from '../lib/stale-build';
 import { toast } from '../lib/store';
 import type { BuildTool, World } from '../world/engine';
-import { floorStyle, loadRooms, ROOMS_CATALOG, ROOMS_CREDIT, wallStyle } from '../world/layout';
+import { floorStyle, loadRooms, ROOMS_CATALOG, wallStyle } from '../world/layout';
 import { prefabArt, prefabArtReady } from '../world/prefab-art';
 import { Icon } from './common';
 
@@ -728,7 +728,6 @@ export function BuildPanel({
             ยืนยัน
           </button>
         </div>
-        <small class="decor-credit">{ROOMS_CREDIT}</small>
       </aside>
       <RoomMenu world={world} house={house} myUid={myUid} members={members} onDeleted={deleted} />
     </>
