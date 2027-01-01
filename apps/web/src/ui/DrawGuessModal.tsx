@@ -10,6 +10,7 @@ import type { HouseSession } from '../lib/house';
 import { me } from '../lib/store';
 import { useSketch } from './Board';
 import { ConfirmButton, Icon, useDialog } from './common';
+import { HowToButton } from './HowToButton';
 import './draw-guess.css';
 
 /**
@@ -134,6 +135,9 @@ export function DrawGuessModal({ house, onClose }: { house: HouseSession; onClos
               {left}
             </span>
           )}
+          <HowToButton game="drawguess" class="icon-btn">
+            <Icon name="help" />
+          </HowToButton>
           <button type="button" class="icon-btn p-close" aria-label="ปิด" onClick={onClose}>
             <Icon name="close" />
           </button>

@@ -24,8 +24,9 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 
 A new house has one Pok Deng table and one dummy table. If the game you want has no table, somebody with the right
 **จัดวงเกม** (manage game tables) presses **เปิดวง** (open a table). No furniture is needed. For one more table, press
-**ตั้งวงใหม่** (new table) in **วงเกม** and choose the game: the table opens and you are taken to it. The short rules of every game are in **วิธีเล่น →
-เกม** (how to play, games) at the bottom of the side panel.
+**ตั้งวงใหม่** (new table) in **วงเกม** and choose the game: the table opens and you are taken to it. For the short rules, press **วิธีเล่น** (how to play) on a game card in **วงเกม**, or the question mark button at the
+top of a table (draw and guess has it at the top of its window). **วิธีเล่น → เกม** at the bottom of the side panel lists
+every game together.
 
 ### Private tables and player blocks
 

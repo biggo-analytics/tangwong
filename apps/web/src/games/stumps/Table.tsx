@@ -584,6 +584,7 @@ export function StumpsTable(props: GameTableProps) {
         backLabel={you !== null && !playing ? 'ลุกจากวง' : 'กลับเข้าบ้าน'}
         onBack={close}
         openRules={props.openRules}
+        ownHelp
       >
         <button type="button" class="icon-btn" title="วิธีเล่น" aria-label="วิธีเล่น" onClick={() => setHowTo(true)}>
           <Icon name="help" />

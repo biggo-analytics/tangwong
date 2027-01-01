@@ -156,3 +156,22 @@ test('identically named tables keep distinct join buttons as the house list upda
   await expect(page.getByRole('region', { name: 'วงหมากฮอส' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('วิธีเล่น opens from a card before entering, and from inside the table', async ({ context }) => {
+  const errors: string[] = [];
+  const page = await newOwner(context, errors);
+  const gallery = await gamesTab(page);
+  const how = page.getByRole('dialog', { name: 'วิธีเล่นดัมมี่' });
+  const card = gallery.locator('article.wong[data-game="dummy"]');
+  await card.getByRole('button', { name: 'วิธีเล่น', exact: true }).click();
+  await expect(how).toContainText('น็อค');
+  await how.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await card.getByRole('button', { name: /^เข้า/ }).click();
+  const table = page.getByRole('region', { name: 'วงดัมมี่' });
+  await table.getByRole('button', { name: 'วิธีเล่น' }).click();
+  await expect(how).toContainText('น็อค');
+  await how.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await expect(how).toBeHidden();
+  await expect(table).toBeVisible();
+  expect(errors).toEqual([]);
+});

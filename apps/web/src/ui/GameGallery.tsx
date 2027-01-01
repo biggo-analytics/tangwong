@@ -6,6 +6,7 @@ import { lazyOf } from '../lib/lazy';
 import { Icon, Modal } from './common';
 import { GameCover } from './GameCover';
 import { GAME_ENTRIES, GAME_INFO } from './Games';
+import { HowToButton } from './HowToButton';
 import { tableLine } from './Tables';
 import '../styles/game-gallery.css';
 
@@ -97,7 +98,6 @@ function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
   const detail = [card.location, players].filter(Boolean).join(' · ');
   const title = number ? `${name} · วงที่ ${number}` : name;
   const watching = table && table.players.length >= table.seats;
-  const [showRules, setShowRules] = useState(false);
   const canPlay = !!table || board || actions.canCreate;
   return (
     <article class={`gallery-card${table ? ' wong' : ''}`} data-room={card.room} data-game={game}>
@@ -137,7 +137,10 @@ function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
             <Icon name="friends" />
             {table ? `${names.length}/${table.seats} คน` : board && players ? `${names.length} คน` : info?.pills[0]}
           </span>
-          {canPlay ? (
+          <HowToButton game={game} class="btn sm gallery-how">
+            วิธีเล่น
+          </HowToButton>
+          {canPlay && (
             <button
               type="button"
               class={`btn sm ${table || board ? 'primary' : 'gallery-open'}`}
@@ -149,13 +152,8 @@ function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
               <Icon name={table || board ? 'play' : 'plus'} />
               {table?.locked ? 'จำกัดสิทธิ์' : table ? (watching ? 'เข้าชม' : 'เข้าวง') : board ? 'เล่นเลย' : 'เปิดวง'}
             </button>
-          ) : (
-            <button type="button" class="btn sm" aria-expanded={showRules} onClick={() => setShowRules(!showRules)}>
-              {showRules ? 'ซ่อนวิธีเล่น' : 'วิธีเล่น'}
-            </button>
           )}
         </div>
-        {!canPlay && showRules && <div class="gallery-rules">{info?.desc}</div>}
       </div>
     </article>
   );

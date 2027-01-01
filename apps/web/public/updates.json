@@ -1,5 +1,15 @@
 [
   {
+    "id": "how-to-play-every-game",
+    "day": null,
+    "kind": "improved",
+    "th": ["ทุกเกมมีปุ่มวิธีเล่น", "กดวิธีเล่นบนการ์ดเกมเพื่ออ่านก่อนเข้าวง หรือกดเครื่องหมายคำถามที่หัวโต๊ะระหว่างเล่น รวมถึงวาดทายคำ"],
+    "en": [
+      "Every game has a how to play button",
+      "Press วิธีเล่น on a game card before you join, or the question mark at the top of a table while you play. Draw and guess has it too."
+    ]
+  },
+  {
     "id": "open-tables-ten-seats",
     "day": null,
     "kind": "improved",

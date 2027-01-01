@@ -179,6 +179,11 @@
   width: 17px;
   height: 17px;
 }
+/* Above the stretched join target, so it stays its own button. */
+.gallery-actions .gallery-how {
+  position: relative;
+  z-index: 1;
+}
 /* Stretch the join target to the cover, keeping the creation button explicit. */
 .gallery-actions .btn.primary::after {
   content: "";
@@ -192,12 +197,6 @@
 }
 .gallery-actions .btn.primary:hover {
   background: color-mix(in srgb, var(--accent-fill) 90%, var(--ink));
-}
-.gallery-rules {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
 }
 .gallery-actions .gallery-open {
   background: var(--accent-soft);

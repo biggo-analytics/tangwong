@@ -34,8 +34,10 @@ test('the games dialog shows live table details without replacing rooms or reope
   await expect(other.getByRole('button', { name: 'ตั้งวงใหม่' })).toHaveCount(0);
   const spy = other.locator('article[data-game="spy"]');
   await expect(spy.getByRole('button', { name: /เปิดวง/ })).toHaveCount(0);
-  await spy.getByRole('button', { name: 'วิธีเล่น' }).click();
-  await expect(spy.locator('.gallery-rules')).toContainText('สายลับ');
+  await spy.getByRole('button', { name: 'วิธีเล่น', exact: true }).click();
+  const howTo = b.getByRole('dialog', { name: 'วิธีเล่นหาสายลับ' });
+  await expect(howTo).toContainText('สายลับ');
+  await howTo.getByRole('button', { name: 'ปิด', exact: true }).click();
   await other.locator('article[data-game="pokdeng"]').click({ position: { x: 42, y: 36 } });
   await expect(other).toBeHidden();
   await b.getByRole('button', { name: /นั่งลงเล่น/ }).click();
