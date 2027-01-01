@@ -329,7 +329,23 @@ it('binds the provider return to the signed-in admin and verifies the app webhoo
   expect((await send(callback, {}, await session(member))).status).toBe(403);
   expect((await send(`${callback}x`)).status).toBe(403);
   expect(stub.teamStageGithub).not.toHaveBeenCalled();
-  expect((await send(callback)).status).toBe(200);
+  const done = await send(callback);
+  expect(done.status).toBe(200);
+  // the tab closes itself: its own policy allows exactly the script on the page, by hash
+  const page = await done.text();
+  const open = page.indexOf('<script>') + '<script>'.length;
+  const script = page.slice(open, page.indexOf('</script>', open));
+  expect(script).toBe('window.close()');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(script));
+  const csp = done.headers.get('Content-Security-Policy')!;
+  expect(csp).toContain(`script-src 'sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}';`);
+  expect(csp).toContain("default-src 'none'");
+  expect(page).toContain('เชื่อม GitHub แล้ว');
+  expect(page).toContain('<a href="/">');
+  // a failure stays open to be read, with no script
+  const refused = await send(`${callback}x`);
+  expect(await refused.text()).not.toContain('<script');
+  expect(refused.headers.get('Content-Security-Policy')).not.toContain('script-src');
   expect(stub.teamStageGithub).toHaveBeenCalledWith(admin, 'rm2', [{ id: repo, label: repo, installation: '7' }]);
   // A redirect that only carries an installation id connects nothing.
   expect((await send('/api/team/connect/github/callback?installation_id=1')).status).toBe(200);

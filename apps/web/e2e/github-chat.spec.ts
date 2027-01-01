@@ -16,9 +16,10 @@ test('the owner links GitHub once and a chat room takes the repository with its 
   const tab = a.context().waitForEvent('page');
   await group.getByRole('button', { name: 'เพิ่ม repo' }).click();
   const provider = await tab;
-  await expect(provider.locator('body')).toContainText('ยืนยันกับ GitHub แล้ว');
-  await provider.close();
+  // the page GitHub comes back to closes its own tab
+  if (!provider.isClosed()) await provider.waitForEvent('close');
   await group.getByRole('button', { name: 'โหลดรายการใหม่' }).click();
+  await expect(group).toContainText('ไม่เห็น repo ที่ต้องการ?');
   await group.getByRole('checkbox', { name: REPO }).check();
   await group.getByRole('button', { name: 'เพิ่มที่เลือก' }).click();
   await expect(group).toContainText(REPO);

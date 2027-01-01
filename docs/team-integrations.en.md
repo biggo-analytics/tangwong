@@ -133,7 +133,7 @@ Create a Power-Up at <https://trello.com/power-ups/admin>, copy its API key and 
 
 This uses the GitHub App, the secrets and the webhook `/api/team/hooks/github-app` from above. The operator has nothing more to set up.
 
-1. The owner of the house opens **สมาชิก → ตั้งค่าบ้าน → GitHub** (members, house settings) and presses **เพิ่ม repo** (add a repository). GitHub opens in a new tab and asks for permission. If the app is not on a repository yet, use the link **ติดตั้งแอปให้ repo** that appears beside the button.
+1. The owner of the house opens **สมาชิก → ตั้งค่าบ้าน → GitHub** (members, house settings) and presses **เพิ่ม repo** (add a repository). GitHub opens in a new tab and asks for permission. If the app is not on a repository yet, use the link **เลือก repo ที่ให้บ้านอ่าน** that appears beside the button.
 2. Back in the house, the owner ticks repositories and presses **เพิ่มที่เลือก** (add the chosen ones). The list loads by itself when the tab of the house is in front again, or with **โหลดรายการใหม่** (reload the list).
 3. In a chat room, open **ตั้งค่าห้องนี้** (settings of this room). Under **ห้องนี้รับจาก GitHub** (this room receives from GitHub), press **เพิ่ม repo** and choose a repository of the house. This takes the right **ดูแลแชท** (look after the chat).
 4. Open the repository in that list and choose what makes a card, and from which branches.

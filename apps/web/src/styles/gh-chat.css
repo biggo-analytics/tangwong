@@ -168,6 +168,12 @@
   flex-direction: column;
   align-items: flex-start;
 }
+.ghhelp {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
 .ghoffer p {
   margin: 0;
   font-size: 13px;
