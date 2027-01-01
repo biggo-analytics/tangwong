@@ -1,14 +1,14 @@
 import type { CalEntry, CalItem, CalReply, CalScope, Member } from '@tangwong/protocol';
-import { calHours, calRemindText, calRuleText, calWhen } from '@tangwong/protocol/calendar-words';
-import type { ComponentChildren } from 'preact';
+import { calRemindText, calRuleText, calWhen } from '@tangwong/protocol/calendar-words';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { linkify } from '../../lib/chat-links';
 import type { HouseSession, LeaveGoal } from '../../lib/house';
 import type { NoticeTarget } from '../../lib/notices';
 import { toast } from '../../lib/store';
 import { ConfirmButton, Icon, Modal } from '../common';
+import { Line, NAMES, Off } from './Bits';
 import { act, openItem } from './data';
-import { iconOf, keyOf, kindName, layerOf, meets, openOf, whenOf } from './look';
+import { iconOf, isAway, kindName, layerOf, meets, openOf, whenOf } from './look';
 import { type Anchor, Pop } from './Pop';
 
 /** Ways from the calendar to where something lives. */
@@ -24,18 +24,9 @@ const ANSWERS: [CalReply, string, string][] = [
   ['no', 'ไม่มา', 'close'],
 ];
 const SAID: Record<CalReply, string> = { yes: 'จะมา', maybe: 'อาจจะมา', no: 'ไม่มา' };
-/** Names that stand there before the rest folds away. */
-const NAMES = 6;
 /** Several changes in a row are one question here too, but a shorter pause: my own answer shows after it. */
 const AFTER_CHANGE = 80;
 
-const Line = (p: { icon: string; label: string; children: ComponentChildren }) => (
-  <div class="cal-line">
-    <Icon name={p.icon} />
-    <span class="sr-only">{p.label}</span>
-    <div>{p.children}</div>
-  </div>
-);
 /** Text of a member with its links, built as elements. */
 const Linked = ({ text }: { text: string }) => (
   <>
@@ -168,26 +159,11 @@ function wayOf(e: CalEntry, { go, openTab, openLeave }: Ways): [name: string, op
 }
 
 /** What is off while an appointment or a task is on: a holiday, or somebody in it who is on leave. */
-function Off({ e, item, rows }: { e: CalEntry; item: CalItem | null; rows: readonly CalEntry[] }) {
-  if (e.k === 'leave' || e.k === 'holiday') return null;
+function offOf(e: CalEntry, item: CalItem | null, rows: readonly CalEntry[]): CalEntry[] {
+  if (e.k === 'leave' || e.k === 'holiday') return [];
   const who = item ? [item.uid, ...item.guests.filter((g) => g.answer !== 'no').map((g) => g.uid)] : (e.who ?? []);
   const all = item?.all ?? e.all;
-  const off = rows.filter(
-    (x) =>
-      (x.k === 'holiday' || (x.k === 'leave' && !x.wait && !!x.uid && (all || who.includes(x.uid)))) && meets(e, x),
-  );
-  if (!off.length) return null;
-  return (
-    <Line icon="sun" label="วันหยุดและคนลา">
-      {off.slice(0, NAMES).map((x) => (
-        <p key={keyOf(x)}>
-          {x.k === 'holiday' ? `ตรงกับวันหยุด ${x.title}` : x.title}
-          {x.t1 !== undefined && ` ${calHours(x.t1, x.mins ?? 0)}`}
-        </p>
-      ))}
-      {off.length > NAMES && <small>และลาอีก {off.length - NAMES} คน</small>}
-    </Line>
-  );
+  return rows.filter((x) => (x.k === 'holiday' || isAway(x, who, all)) && meets(e, x));
 }
 
 /** What one entry is about, beside it. An appointment is asked for in full; the rest says where it lives. */
@@ -301,7 +277,7 @@ export function Detail(
             <Linked text={time.place} />
           </Line>
         )}
-        <Off e={e} item={item} rows={p.rows} />
+        <Off off={offOf(e, item, p.rows)} />
         {item?.kind === 'meet' && <People item={item} members={p.members} />}
         {!mineToKeep && names.length > 0 && (
           <Line icon="friends" label="คนที่เกี่ยวข้อง">

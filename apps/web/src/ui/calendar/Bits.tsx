@@ -1,7 +1,8 @@
 import type { CalEntry } from '@tangwong/protocol';
 import { calClock, calDay, calHours } from '@tangwong/protocol/calendar-words';
+import type { ComponentChildren } from 'preact';
 import { Icon } from '../common';
-import { daysText, endOf, iconOf, isDue, kindName, labelOf, layerOf, openOf } from './look';
+import { daysText, endOf, iconOf, isDue, keyOf, kindName, labelOf, layerOf, openOf } from './look';
 import { type Anchor, anchorOf } from './Pop';
 
 export type OnEntry = (e: CalEntry, at: Anchor) => void;
@@ -18,6 +19,30 @@ export function Sign({ e }: { e: CalEntry }) {
     return <Icon name={iconOf(e)} />;
   return null;
 }
+
+/** Names that stand there before the rest folds away. */
+export const NAMES = 6;
+/** One thing about an entry, with a picture in front. */
+export const Line = (p: { icon: string; label: string; children: ComponentChildren }) => (
+  <div class="cal-line">
+    <Icon name={p.icon} />
+    <span class="sr-only">{p.label}</span>
+    <div>{p.children}</div>
+  </div>
+);
+/** What is off while something is on: a holiday, and whoever is on leave. */
+export const Off = ({ off }: { off: readonly CalEntry[] }) =>
+  off.length ? (
+    <Line icon={off.some((x) => x.k === 'holiday') ? 'sun' : 'coffee'} label="วันหยุดและคนลา">
+      {off.slice(0, NAMES).map((x) => (
+        <p key={keyOf(x)}>
+          {x.k === 'holiday' ? `ตรงกับวันหยุด ${x.title}` : x.title}
+          {x.t1 !== undefined && ` ${calHours(x.t1, x.mins ?? 0)}`}
+        </p>
+      ))}
+      {off.length > NAMES && <small>และลาอีก {off.length - NAMES} คน</small>}
+    </Line>
+  ) : null;
 
 /** An entry as a row of a list, with its time in front, or its date where the list is not one of a day. */
 export function Row({ e, day, onOpen, dated }: { e: CalEntry; day: string; onOpen: OnEntry; dated?: boolean }) {

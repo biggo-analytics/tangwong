@@ -972,8 +972,11 @@ const REMIND_BEFORE_MS = 30 * 60_000;
 const STANDUP_LOOK_MS = 60 * 86_400_000;
 /** Counted pushes older than this are dropped, and so are batch rows untouched for a day. */
 const PUSH_OUT_STALE_MS = 10 * 60_000;
-/** A Trello board is read again for the calendar when it was last read longer ago than this; for a feed it may be older. */
-const BOARD_AGE_MS = 5 * 60_000;
+/**
+ * A Trello board is read again for the calendar when it was last read longer ago than this. It is short, so that whoever
+ * changed a card on Trello finds it changed when they come back. For a feed the board may be older.
+ */
+const BOARD_AGE_MS = 15_000;
 const FEED_BOARD_AGE_MS = 3_600_000;
 const PUSH_BATCH_KEEP_MS = 86_400_000;
 /** How long a push service keeps trying to deliver: a message is old news after half a day. */

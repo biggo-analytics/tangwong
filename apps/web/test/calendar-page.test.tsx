@@ -214,6 +214,28 @@ describe('what the calendar shows', () => {
     expect(bars()).toEqual(['ประชุมทีม']);
   });
 
+  it('asks again when I come back to it, as from Trello', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const turn = async (on: EventTarget, event: string) => {
+      await act(() => void on.dispatchEvent(new Event(event)));
+      await rest();
+    };
+    await draw();
+    expect(asked).toHaveLength(1);
+    hidden.mockReturnValue(true);
+    await turn(document, 'visibilitychange');
+    expect(asked).toHaveLength(1);
+    rows = [TEAM];
+    hidden.mockReturnValue(false);
+    await turn(document, 'visibilitychange');
+    expect(asked).toHaveLength(2);
+    expect(bars()).toEqual(['ประชุมทีม']);
+    // another window beside this one, which was in sight all the time
+    await turn(window, 'focus');
+    expect(asked).toHaveLength(3);
+    expect(last()).toEqual(viewOf('2026-12-28', '2027-01-31'));
+  });
+
   it('says when it cannot be had, and tries again when I ask', async () => {
     await draw();
     instead = () => null;
@@ -501,6 +523,44 @@ describe('leave, holidays and the rooms of teams (ADR 0058)', () => {
     await draw();
     await click(find('.cal-row[aria-label^="ประชุมทีม"]'));
     expect(texts('.cal-detail .cal-line p')).toEqual(['มด ลา 10:00–12:00 น.', 'ตรงกับวันหยุด วันหยุดของบ้าน']);
+  });
+
+  it('says in the form already that the day is a holiday and who of its people is on leave then', async () => {
+    rows = [
+      off(),
+      { ...LEAVE, day: '2027-01-04' },
+      off({ id: 'mod 2027-01-04 09:00', title: 'มด ขอลากิจ', t1: 540, wait: true }),
+      // in the time of an appointment that comes every week
+      off({ id: 'me 2027-01-05 14:00', title: 'ตุ่น ลา', day: '2027-01-05', t1: 840, uid: 'me', mine: true }),
+      SYNC,
+    ];
+    look.value = { view: 'list', off: [], mine: false };
+    const said = () => texts('.cal-form .cal-line p');
+    await draw();
+    await click('นัดใหม่');
+    await form();
+    await rest();
+    // from half past nine for an hour, with nobody in it but me
+    expect(said()).toEqual([]);
+    await pick('ชวน', 'มด');
+    expect(said()).toEqual(['มด ลา 10:00–12:00 น.']);
+    await click(find('.cal-form input[aria-label="ชวนทั้งบ้าน"]'));
+    expect(said()).toEqual(['มด ลา 10:00–12:00 น.', 'ต้น ลา']);
+    await pick('เวลาเริ่ม', '13:00');
+    expect(said()).toEqual(['ต้น ลา']);
+    expect(find('.cal-form').textContent).not.toContain('ตรงกับวันหยุด');
+    await click(find('.cal-form button[aria-label="วันที่"]'));
+    await click('1 ม.ค. 2570 วันขึ้นปีใหม่');
+    expect(said()).toEqual([]);
+    expect(find('.cal-form').textContent).toContain('ตรงกับวันหยุด วันขึ้นปีใหม่');
+    // one time of it has no people to pick, and says it all the same
+    await click('ยกเลิก');
+    await click(find('.cal-row[aria-label^="ซิงก์งาน"]'));
+    await click('แก้ไข');
+    await click(/^เฉพาะครั้งนี้/);
+    await form();
+    await rest();
+    expect(said()).toEqual(['ตุ่น ลา 14:00–16:00 น.']);
   });
 
   it('puts leave that waits for me with the questions, and opens its request', async () => {

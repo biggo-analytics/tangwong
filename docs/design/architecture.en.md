@@ -507,7 +507,7 @@ flowchart LR
 2. `SpaceDO` works out the days of what repeats, free times and taken rooms in Rust (`calendar.rs`). The page has part of the same code as the module `agenda`, for the preview in the form and for entries that overlap.
 3. After a change every page that has looked gets `cal.moved` once, and asks again when it still shows the calendar. The bell of a person comes in `cal.notices`.
 4. Every open page is told the holidays and who is away, today and for the seven days after it, in `cal.off`: on connecting, and when that changes. `calendar-off.ts` makes the message for each person, Rust (`leave/away.rs`) works out the times, and the page only compares them with the clock.
-5. Opening the calendar reads the Trello boards of the rooms that this person may open again when that was more than five minutes ago. The answer does not wait for them: `cal.moved` follows when something has changed.
+5. Opening the calendar, or coming back to it, reads the Trello boards of the rooms that this person may open again when that was more than 15 seconds ago. The answer does not wait for them: `cal.moved` follows when something has changed.
 6. Reminders and the list of the day at 07:30 run on the alarm of the house.
 7. Another calendar program cannot sign in, so it reads `/api/cal/:id/:file` with a secret in the name of the file. The Worker limits the requests, and `SpaceDO` looks for the person that the secret belongs to. The address starts with `FEED_ORIGIN`.
 

@@ -27,7 +27,7 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 - Press an entry to see what it is, when it is and who is in it. From there you can open the card, the card on Trello, the
   team space, the booking, the plan or the leave request, and **เข้าห้อง** takes you into the meeting room.
 - Holidays are in the calendar by themselves, with their names. When an appointment or a task falls on a holiday, or somebody
-  in it is on leave, its details say so.
+  in it is on leave, its details say so. The form of an appointment tells you while you pick the day and the people.
 - The arrows go back and forward. **วันนี้** (today) brings you back.
 - On a phone the month shows dots. Below them are the names of the holidays in that month and the entries of the picked day.
   There is no week, because it would be too narrow.
@@ -66,8 +66,8 @@ with the button **แสดงทั้งหมด** (show all).
 
 1. An admin of the room turns on [บอร์ด Trello](team-space.en.md#trello-board-บอร์ด-trello) (Trello board) in the team space and connects
    the board. This is done once.
-2. Open the calendar. Cards with a due date are there by themselves. The calendar reads the board again when what it has is
-   older than 5 minutes, so nobody has to fetch it.
+2. Open the calendar. Cards with a due date are there by themselves. The calendar reads the board again whenever you open it
+   or come back to it, so nobody has to fetch it.
 3. Press a card to see its board and list. Then press **เปิดใน Trello** (open on Trello) or **เปิดพื้นที่ทีม** (open the team
    space).
 

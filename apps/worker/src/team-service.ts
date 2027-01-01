@@ -320,8 +320,8 @@ export function oldBoards(host: TeamHost, zones: readonly string[], age: number,
     if (!scope || !teamCapabilities(scope.secret, scope.house, zone).providers.includes('trello')) return [];
     const { route } = scope;
     const last = sql
-      .exec<{ route: string; expiry: number | null; next: number | null }>(
-        "SELECT route, expiry, next FROM team_sources WHERE zone = ? AND provider = 'trello'",
+      .exec<{ route: string; expiry: number | null; next: number | null; stale: number }>(
+        "SELECT route, expiry, next, stale FROM team_sources WHERE zone = ? AND provider = 'trello'",
         zone,
       )
       .toArray()[0];
@@ -334,12 +334,16 @@ export function oldBoards(host: TeamHost, zones: readonly string[], age: number,
     if (busy.toArray().length) return [];
     // with the route in it: a board that was connected a moment ago is not held up by the one before it
     const event = `cal:${route}`;
+    // and a board that was read well the last time has nothing to wait for
+    const well = Number(last?.stale === 0);
     return host.transaction(() => {
       sql.exec(
-        "DELETE FROM team_receipts WHERE zone = ? AND provider = 'trello' AND event LIKE 'cal:%' AND (at <= ? OR event <> ?)",
+        `DELETE FROM team_receipts WHERE zone = ? AND provider = 'trello' AND event LIKE 'cal:%'
+           AND (at <= ? OR event <> ? OR ? = 1)`,
         zone,
         now - RETRY_MS,
         event,
+        well,
       );
       if (!remember(sql, zone, 'trello', event, now)) return [];
       return [{ zone, provider: 'trello', route, token: scheduleRead(sql, zone, 'trello', route, now, null) }];

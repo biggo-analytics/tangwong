@@ -103,10 +103,14 @@ export const asksMe = (e: CalEntry): boolean => e.my === 'ask' || (!!e.wait && (
 /** What is still open about an entry, and who has the next word. */
 export const openOf = (e: CalEntry): string =>
   e.my === 'ask' ? 'รอคุณตอบ' : !e.wait ? '' : !e.mine ? 'รอคุณอนุมัติ' : e.wait === 'back' ? 'รอคุณแก้ไข' : 'รออนุมัติ';
+/** Leave of somebody in an appointment, or of anybody when it is for the whole house. What is only asked for does not count. */
+export const isAway = (x: CalEntry, who: readonly string[], all?: boolean): boolean =>
+  x.k === 'leave' && !x.wait && !!x.uid && (!!all || who.includes(x.uid));
+type When = Pick<CalEntry, 'k' | 'day' | 'days' | 't1' | 'mins'>;
 /** Whether two entries share any time. What is due takes its whole day here. */
-export function meets(a: CalEntry, b: CalEntry): boolean {
+export function meets(a: When, b: When): boolean {
   if (a.t1 === undefined || b.t1 === undefined || isDue(a) || isDue(b)) return a.day <= endOf(b) && b.day <= endOf(a);
-  const from = (e: CalEntry) => (Date.parse(e.day) - Date.parse(a.day)) / 60_000 + e.t1!;
+  const from = (e: When) => (Date.parse(e.day) - Date.parse(a.day)) / 60_000 + e.t1!;
   return from(a) < from(b) + (b.mins ?? 0) && from(b) < from(a) + (a.mins ?? 0);
 }
 /** When it is, in full; for a task, until when. */

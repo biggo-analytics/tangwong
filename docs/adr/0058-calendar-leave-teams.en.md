@@ -36,10 +36,11 @@ decided there.
   may open that room.
 - The address for other calendar programs and the list of the day have the Trello cards and team tasks of that person.
 
-### A Trello board is read again when somebody opens the calendar
+### A Trello board is read again when somebody opens the calendar or comes back to it
 
 A board that a room connected by itself ([ADR 0037](0037-team-connections.en.md)) has no webhook to tell us of a change. So
-the house reads it again when somebody opens the calendar and what it has is older than five minutes, or older than an hour
+the house reads it again when somebody opens the calendar or comes back to one that stood open. Whoever moved a card on
+Trello sees its new day on their return. What was read less than 15 seconds ago is used as it is, or less than an hour ago
 when another calendar program reads its address. The calendar shows what is there and draws it again when the board has come.
 A board is never read twice at once, and one that could not be read is tried again after five minutes.
 

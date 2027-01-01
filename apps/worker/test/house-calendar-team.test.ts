@@ -104,9 +104,9 @@ it('shows the cards of a Trello board on the day they are due, and keeps them fr
   expect(await rows(s.cm, mon, later(mon, 6))).toEqual([]);
   expect(s.trello.reads).toBe(1);
 
-  // five minutes later it is asked again, and a change on Trello moves the card here
+  // a moment later it is asked again, and a change on Trello moves the card here
   s.trello.cards = [card(1, 'ส่งแบบจริง', at(later(mon, 3), '12:00'), { idMembers: [MOT] })];
-  await pass(s, 6 * MINUTE);
+  await pass(s, MINUTE / 3);
   expect(await week(s.cm, mon)).toEqual(shown);
   await s.cm.next('cal.moved');
   const moved = one(1, 'ส่งแบบจริง', later(mon, 3), 720, { who: [s.mod.uid], mine: true });
@@ -115,7 +115,7 @@ it('shows the cards of a Trello board on the day they are due, and keeps them fr
 
   // Trello does not answer: what was read before stays, and the house leaves it alone for a while
   s.trello.status = 500;
-  await pass(s, 6 * MINUTE);
+  await pass(s, MINUTE / 3);
   await week(s.cm, mon);
   await waitFor(() => s.trello.reads === 3);
   await s.cm.next('cal.moved');

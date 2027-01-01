@@ -74,6 +74,16 @@ export function Calendar(
     if (view) setCfg(view.cfg);
   }, [view]);
   useEffect(loadAgenda, []);
+  // whoever comes back from Trello, or from another window, sees what was changed there
+  useEffect(() => {
+    const back = () => document.hidden || again();
+    addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, []);
 
   const [small, setSmall] = useState<Small | null>(null);
   const [big, setBig] = useState<Big | null>(null);
