@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals';
 import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
 import { api } from './api';
 import { isAndroidApp, isNativeApp, isStandalone } from './standalone';
@@ -10,6 +11,7 @@ import { storeGet, storeSet } from './util';
  */
 
 const KEY = 'tw-push';
+const LOCAL = `${KEY}-local`;
 
 /** The Android app's code is loaded only in the app, so the web player does not carry it. */
 const android = () => import('./android-push');
@@ -33,16 +35,22 @@ export function pushSupport(): PushSupport {
 }
 
 /** The houses this browser asked to be notified by. */
-export function pushHouses(): string[] {
-  const saved = storeGet<unknown>(KEY, []);
+export function pushHouses(key = KEY): string[] {
+  const saved = storeGet<unknown>(key, []);
   return Array.isArray(saved) ? saved.filter((h): h is string => typeof h === 'string') : [];
 }
 export const pushAsked = (house: string) => pushHouses().includes(house);
-/** Houses turned on here with no push service behind them: only the page's own notices, nothing for the house to mute. */
-const localOnly = (house: string) => storeGet<string[]>(`${KEY}-local`, []).includes?.(house) === true;
+// Refresh can finish while the settings panel is open.
+const localRevision = signal(0);
+export function pushLocalOnly(house: string) {
+  void localRevision.value;
+  return pushHouses(LOCAL).includes(house);
+}
 function setLocalOnly(house: string, on: boolean) {
-  const rest = storeGet<string[]>(`${KEY}-local`, []).filter((h) => h !== house);
-  storeSet(`${KEY}-local`, on ? [...rest, house] : rest);
+  const list = pushHouses(LOCAL);
+  if (list.includes(house) === on) return;
+  storeSet(LOCAL, on ? [...list, house] : list.filter((h) => h !== house));
+  localRevision.value++;
 }
 function setAsked(house: string, on: boolean) {
   const rest = pushHouses().filter((h) => h !== house);
@@ -108,10 +116,7 @@ const cannot = () =>
 /** This browser's subscription; with `key`, one made with that key (made now if needed). */
 async function subscription(key?: string): Promise<PushSubscription | null> {
   const reg = await registration();
-  if (!reg?.pushManager) {
-    if (key) throw cannot();
-    return null;
-  }
+  if (!reg?.pushManager) throw cannot();
   let sub = await reg.pushManager.getSubscription();
   if (!key) return sub;
   if (sub && !sameKey(sub, key)) {
@@ -139,27 +144,44 @@ function register(house: string, sub: PushSubscription, muted = pushMuted(house)
   return api.pushOn(house, muted === 0 ? data : settings);
 }
 
+// Finish a background registration before changing its preferences or removing it.
+const refreshing = new Map<string, Promise<boolean>>();
+
 /** This device as the house knows it: a browser subscription, or the Android app's FCM token. */
-async function device(): Promise<{ endpoint: string; json: { endpoint: string }; sub?: PushSubscription } | null> {
-  if (isAndroidApp()) return (await android()).androidDevice();
-  const sub = await subscription();
-  return sub ? { endpoint: sub.endpoint, json: sub.toJSON() as { endpoint: string }, sub } : null;
+async function device(
+  house: string,
+): Promise<{ endpoint: string; json: { endpoint: string }; sub?: PushSubscription } | null> {
+  await refreshing.get(house)?.catch(() => undefined);
+  if (isAndroidApp()) {
+    const token = await (await android()).androidDevice();
+    if (token) return token;
+  } else {
+    try {
+      const sub = await subscription();
+      return sub ? { endpoint: sub.endpoint, json: sub.toJSON() as { endpoint: string }, sub } : null;
+    } catch {
+      // A failed lookup cannot confirm that an existing device is gone. Only tab-only notices need no device.
+      if (pushLocalOnly(house)) return null;
+    }
+  }
+  throw new PushError('ยังตรวจสอบการแจ้งเตือนไม่ได้ ลองอีกครั้งในอีกสักครู่');
 }
 
 /** Save only after the house confirms. Explicit zero clears all previous mutes. */
 export async function setPushMuted(house: string, muted: number) {
-  const sub = await device();
+  const sub = await device(house);
   if (!pushAsked(house)) throw new PushError(CANNOT);
   if (!sub) {
     // only where it is known that this house has no device (turned on here with no push service, as in Brave): the
     // page's own notices read the choice. Anywhere else (a slow service worker, the Android app) the house may still
     // push, so say it was not saved and let the switch roll back.
-    if (!localOnly(house)) throw new PushError(CANNOT);
+    if (!pushLocalOnly(house)) throw new PushError(CANNOT);
     storeSet(`${KEY}-muted-${house}`, muted);
     return;
   }
   const settings = { ...sub.json, muted };
   await api.pushOn(house, settings);
+  setLocalOnly(house, false);
   storeSet(`${KEY}-muted-${house}`, muted);
 }
 
@@ -180,8 +202,10 @@ export async function turnOnPush(house: string): Promise<void> {
     sub = await subscription(info.key);
   } catch (e) {
     // allowed, but no push service to reach this device while the page is closed: notices while it is open still work
-    setAsked(house, true);
-    setLocalOnly(house, true);
+    if (!pushAsked(house)) {
+      setAsked(house, true);
+      setLocalOnly(house, true);
+    }
     throw e;
   }
   await register(house, sub!);
@@ -191,7 +215,7 @@ export async function turnOnPush(house: string): Promise<void> {
 
 /** Turn it off for this house; the subscription itself ends when no house uses it any more. */
 export async function turnOffPush(house: string): Promise<void> {
-  const d = await device().catch(() => null);
+  const d = await device(house);
   if (d) await api.pushOff(house, d.endpoint);
   setAsked(house, false);
   setLocalOnly(house, false);
@@ -200,7 +224,8 @@ export async function turnOffPush(house: string): Promise<void> {
 
 /** "ส่งทดสอบ": the house sends a notification to this browser now. */
 export async function testPush(house: string): Promise<void> {
-  const sub = await device();
+  if (pushAsked(house) && pushLocalOnly(house)) await turnOnPush(house);
+  const sub = await device(house);
   if (!sub) throw new PushError(CANNOT);
   await api.pushTest(house, sub.endpoint);
 }
@@ -209,14 +234,24 @@ export async function testPush(house: string): Promise<void> {
  * Opening a house that this browser turned it on for: hand the house the current subscription again. Browsers renew
  * subscriptions now and then, and a new server key needs a new one. Answers whether it is on here.
  */
-export async function refreshPush(house: string): Promise<boolean> {
+export function refreshPush(house: string): Promise<boolean> {
+  const pending = refreshing.get(house);
+  if (pending) return pending;
+  const job = renew(house).finally(() => refreshing.delete(house));
+  refreshing.set(house, job);
+  return job;
+}
+
+async function renew(house: string): Promise<boolean> {
   if (isAndroidApp()) return pushAsked(house) && (await android()).androidRefresh(house);
   if (!pushAsked(house) || pushSupport() !== 'ok') return false;
   if (Notification.permission !== 'granted') return false;
   const info = await pushInfo(house);
   if (!info.on || !info.key) return false;
   const sub = await subscription(info.key);
+  if (!pushAsked(house)) return false;
   await register(house, sub!);
+  setLocalOnly(house, false);
   return true;
 }
 

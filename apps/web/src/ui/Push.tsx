@@ -7,6 +7,7 @@ import {
   PushError,
   pushAsked,
   pushInfo,
+  pushLocalOnly,
   pushMuted,
   pushSupport,
   refreshPush,
@@ -96,6 +97,7 @@ export function PushSwitch({ house }: { house: string }) {
   }, [house]);
   if (!on) return null;
   const support = pushSupport();
+  const local = asked && pushLocalOnly(house);
   const toggle = (want: boolean) => {
     if (busy) return;
     // the switch moves at once and goes back if it did not work
@@ -119,7 +121,7 @@ export function PushSwitch({ house }: { house: string }) {
             </span>
             <span class="bp-t">
               <b>แจ้งเตือนบนเครื่องนี้</b>
-              <small>เด้งขึ้นแม้ไม่ได้เปิดบ้าน · บ้านนี้เท่านั้น</small>
+              <small>{local ? 'แจ้งเตือนเฉพาะเมื่อเปิดบ้านนี้อยู่' : 'เด้งขึ้นแม้ไม่ได้เปิดบ้าน · บ้านนี้เท่านั้น'}</small>
             </span>
             <input
               type="checkbox"
@@ -168,7 +170,7 @@ export function PushSwitch({ house }: { house: string }) {
           ))}
         </SettingGroup>
       ))}
-      {asked && (
+      {asked && support === 'ok' && (
         <button
           type="button"
           class="btn sm nstest"
@@ -181,7 +183,7 @@ export function PushSwitch({ house }: { house: string }) {
               .finally(() => setBusy(false));
           }}
         >
-          ส่งทดสอบ
+          {local ? 'ลองเปิดและส่งทดสอบ' : 'ส่งทดสอบ'}
         </button>
       )}
     </div>

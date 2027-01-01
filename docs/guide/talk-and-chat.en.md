@@ -340,7 +340,11 @@ occurrence or that and every later one. Set **จำนวนคนรวมผ�
 When the list fills, press **เข้าคิว** to wait. The next person moves up automatically when a place opens. Press
 **ไม่มา** to leave the queue. The list tracks attendance only. Room bookings and table access are separate.
 
-**แชร์นัดลง LINE** lets you send house members a link to the selected occurrence. If the operator set up the LINE bot, the owner of the house can
+**แชร์นัดลง LINE** opens the LINE app on mobile or the LINE web sharing form on a computer. Choose your recipients and
+confirm there. **คัดลอกลิงก์นัด** copies the selected occurrence for house members. If LINE opens a separate browser, sign
+in with the account you use for the house or open the link in your usual browser. New members need a separate house invitation.
+
+If the operator set up the LINE bot, the owner of the house can
 press **ผูกกลุ่ม LINE** (link a LINE group). The bot then posts new plans in the group and reminds it 30 minutes before.
 
 A person who makes many plans in a row does not ring everybody each time: the house announces 5 of them in 10 minutes and
