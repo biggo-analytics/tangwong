@@ -152,3 +152,32 @@ it('starts a game with the categories and level the host chose, and tells everyo
   ca.send({ t: 'dg.start', laps: 1, level: 'impossible' } as never);
   expect((await ca.next('error')).code).toBeTruthy();
 });
+
+it('tells only the guesser that a guess is one letter off, and runs a lightning round', async () => {
+  const { graphemes, DG_LIGHTNING_MS } = await import('@tangwong/games');
+  const a = await signup('แพรว');
+  const b = await signup('บอย');
+  const house = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  await ca.next('welcome');
+  await cb.next('welcome');
+  ca.send({ t: 'dg.join' });
+  cb.send({ t: 'dg.join' });
+  await cb.next('dg', (m) => m.game.players.length === 2);
+  const before = Date.now();
+  ca.send({ t: 'dg.start', laps: 1, cats: ['animals'], level: 'hard', lightning: true });
+  const mine = (await ca.next('dg', (m) => m.game.phase === 'draw')).game;
+  expect(mine.lightning).toBe(true);
+  expect(mine.endsAt - before).toBeLessThanOrEqual(DG_LIGHTNING_MS + 5_000);
+  expect(mine.endsAt - before).toBeGreaterThan(DG_LIGHTNING_MS - 5_000);
+  await cb.next('dg', (m) => m.game.phase === 'draw');
+
+  const near = graphemes(mine.word!).slice(0, -1).join('');
+  cb.send({ t: 'dg.guess', text: near });
+  expect((await cb.next('dg.close')).text).toBe(near);
+  // the drawer's next line is the later wrong guess, not the close one
+  cb.send({ t: 'dg.guess', text: 'ผิดแน่นอนเลย' });
+  expect((await ca.next('dg.guess')).text).toBe('ผิดแน่นอนเลย');
+});

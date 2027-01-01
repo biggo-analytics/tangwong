@@ -6,9 +6,10 @@ describe('the word choice of draw & guess', () => {
   it('reads a saved choice, dropping what is unknown or damaged', () => {
     expect(readPick(null)).toEqual(DG_PICK_DEFAULT);
     expect(readPick('{oops')).toEqual(DG_PICK_DEFAULT);
-    expect(readPick(JSON.stringify({ cats: ['body', 'body', 'gone', 7], level: 'hard' }))).toEqual({
+    expect(readPick(JSON.stringify({ cats: ['body', 'body', 'gone', 7], level: 'hard', lightning: true }))).toEqual({
       cats: ['body'],
       level: 'hard',
+      lightning: true,
     });
     expect(readPick(JSON.stringify({ cats: 'body', level: 'nope' }))).toEqual(DG_PICK_DEFAULT);
   });
@@ -19,8 +20,13 @@ describe('the word choice of draw & guess', () => {
   });
   it('says in one line what the words will be', () => {
     expect(pickSummary(DG_PICK_DEFAULT)).toBe('ทุกหมวด · ผสม');
-    expect(pickSummary({ cats: ['animals'], level: 'easy' })).toBe('สัตว์ · ง่าย');
-    expect(pickSummary({ cats: ['animals', 'food', 'jobs'], level: 'medium' })).toBe('3 หมวด · ปานกลาง');
-    expect(pickSummary({ cats: DG_CATEGORY_LIST.map((c) => c.id), level: 'hard' })).toBe('ทุกหมวด · ยาก');
+    expect(pickSummary({ cats: ['animals'], level: 'easy', lightning: false })).toBe('สัตว์ · ง่าย');
+    expect(pickSummary({ cats: [], level: 'mix', lightning: true })).toBe('ทุกหมวด · ผสม · สายฟ้า');
+    expect(pickSummary({ cats: ['animals', 'food', 'jobs'], level: 'medium', lightning: false })).toBe(
+      '3 หมวด · ปานกลาง',
+    );
+    expect(pickSummary({ cats: DG_CATEGORY_LIST.map((c) => c.id), level: 'hard', lightning: false })).toBe(
+      'ทุกหมวด · ยาก',
+    );
   });
 });

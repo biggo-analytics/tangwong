@@ -4,10 +4,12 @@ import { DG_CATEGORY_LIST, DG_LEVEL_NAMES, DG_LEVELS, type DgLevel } from '@tang
 export interface DgPick {
   cats: string[];
   level: DgLevel;
+  /** A lightning round: 40 seconds to draw, 20 at most once somebody has guessed it. */
+  lightning: boolean;
 }
 
 const KEY = 'tw-dg-pick';
-export const DG_PICK_DEFAULT: DgPick = { cats: [], level: 'mix' };
+export const DG_PICK_DEFAULT: DgPick = { cats: [], level: 'mix', lightning: false };
 
 /** The saved choice, with anything unknown dropped, so an old or damaged value never breaks the screen. */
 export function readPick(raw: string | null): DgPick {
@@ -16,7 +18,7 @@ export function readPick(raw: string | null): DgPick {
     const ids = new Set(DG_CATEGORY_LIST.map((c) => c.id));
     const cats = Array.isArray(o?.cats) ? o.cats.filter((c): c is string => typeof c === 'string' && ids.has(c)) : [];
     const level = DG_LEVELS.find((l) => l === o?.level) ?? 'mix';
-    return { cats: [...new Set(cats)], level };
+    return { cats: [...new Set(cats)], level, lightning: o?.lightning === true };
   } catch {
     return DG_PICK_DEFAULT;
   }
@@ -53,5 +55,5 @@ export function pickSummary(p: DgPick): string {
       : n === 1
         ? (DG_CATEGORY_LIST.find((c) => c.id === p.cats[0])?.th ?? '1 หมวด')
         : `${n} หมวด`;
-  return `${what} · ${DG_LEVEL_NAMES[p.level]}`;
+  return `${what} · ${DG_LEVEL_NAMES[p.level]}${p.lightning ? ' · สายฟ้า' : ''}`;
 }

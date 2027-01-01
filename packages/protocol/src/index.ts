@@ -1269,6 +1269,8 @@ export const SpaceClientSchema = v.variant('t', [
     // what the words are drawn from: category ids (the house knows which exist and ignores the rest; none means all) and how hard
     cats: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(/^[a-z]{2,16}$/))), v.maxLength(20))),
     level: v.optional(v.picklist(['easy', 'medium', 'hard', 'mix'])),
+    // a lightning round: 40 s to draw, and at most 20 s left once somebody has guessed it
+    lightning: v.optional(v.boolean()),
   }),
   v.object({ v: V, t: v.literal('dg.stroke'), stroke: StrokeSchema }),
   v.object({ v: V, t: v.literal('dg.clear') }),
@@ -2165,6 +2167,8 @@ export type SpaceServerMsg =
   /** Who has the draw & guess board open without being in the game (to those who have it open), at most MAX_TABLE_WATCHERS. */
   | { v: 1; t: 'dg.watch'; watchers: { uid: string; name: string }[] }
   | { v: 1; t: 'dg.guess'; uid: string; name: string; text: string; ok: boolean }
+  // sent only to the person whose guess was one letter off: the others do not see that guess
+  | { v: 1; t: 'dg.close'; text: string }
   | { v: 1; t: 'mt'; meet: MeetView }
   /** The state of a built meeting room (a room placed from the ห้องประชุม ready-made room). Older clients ignore it. */
   | { v: 1; t: 'mt.room'; zone: string; meet: MeetView }

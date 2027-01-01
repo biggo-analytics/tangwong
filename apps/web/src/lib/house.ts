@@ -277,6 +277,8 @@ export interface GuessLine {
   name: string;
   text: string;
   ok: boolean;
+  /** A guess of mine that was one letter off the word: only I see it. */
+  close?: boolean;
 }
 /**
  * This tab's id, made once and kept for the life of the tab (a reload or a reconnect keeps it, a new tab gets its own).
@@ -2286,6 +2288,12 @@ export class HouseSession {
       case 'dg.clear':
         this.dgStrokes = [];
         this.onDgStroke?.(null);
+        return;
+      case 'dg.close':
+        this.dgLog.value = [
+          ...this.dgLog.value,
+          { id: ++this.guessId, uid: this.uid, name: '', text: m.text, ok: false, close: true },
+        ].slice(-80);
         return;
       case 'dg.guess':
         this.dgLog.value = [
