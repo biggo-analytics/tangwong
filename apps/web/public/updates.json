@@ -1,5 +1,18 @@
 [
   {
+    "id": "github-add-repo-one-way",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เพิ่ม repo ใหม่ของ GitHub ได้จากรายการเดียว",
+      "กด เพิ่ม repo ในตั้งค่าบ้านแล้ว ใต้รายการมีปุ่ม เลือก repo เพิ่มในหน้า GitHub สำหรับเลือก repo ที่ยังไม่อยู่ในรายการ แทนลิงก์เดิมที่แยกอยู่ข้างปุ่ม"
+    ],
+    "en": [
+      "Choosing new GitHub repositories is now part of the list",
+      "After pressing เพิ่ม repo (add a repository) in house settings, a button under the list, เลือก repo เพิ่มในหน้า GitHub (choose more repositories on GitHub), takes you to pick repositories that are not listed yet. It replaces the separate link beside the buttons."
+    ]
+  },
+  {
     "id": "github-house-help",
     "day": null,
     "kind": "improved",

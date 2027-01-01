@@ -13,6 +13,12 @@ test('the owner links GitHub once and a chat room takes the repository with its 
   await a.getByRole('button', { name: 'สมาชิก' }).click();
   await a.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
   const group = a.locator('section.nsgrp').filter({ has: a.getByRole('heading', { name: 'GitHub' }) });
+  // the test sign-in has no GitHub App, so its answer is given the install page a real one carries
+  const install = 'https://github.com/apps/tangwong-test/installations/new';
+  await a.route('**/github/start', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), install } });
+  });
   const tab = a.context().waitForEvent('page');
   await group.getByRole('button', { name: 'เพิ่ม repo' }).click();
   const provider = await tab;
@@ -20,11 +26,20 @@ test('the owner links GitHub once and a chat room takes the repository with its 
   if (!provider.isClosed()) await provider.waitForEvent('close');
   await group.getByRole('button', { name: 'โหลดรายการใหม่' }).click();
   await expect(group).toContainText('ไม่เห็น repo ที่ต้องการ?');
+  // choosing repositories on GitHub is part of the offer, and the old link beside the buttons is gone
+  const more = group.locator('.ghoffer').getByRole('link', { name: 'เลือก repo เพิ่มในหน้า GitHub' });
+  await expect(more).toHaveAttribute('href', install);
+  await expect(more).toHaveAttribute('target', '_blank');
+  await expect(more).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(group.getByRole('link', { name: 'เลือก repo ที่ให้บ้านอ่าน' })).toHaveCount(0);
   await group.getByRole('checkbox', { name: REPO }).check();
   await group.getByRole('button', { name: 'เพิ่มที่เลือก' }).click();
   await expect(group).toContainText(REPO);
   await expect(group).toContainText('เชื่อมแล้ว');
   await expect(group).toContainText('ยังไม่มีห้องใช้');
+  // nothing new is left to offer: say so, with the same way to GitHub
+  await expect(group).toContainText('ยังไม่มี repo ใหม่ให้เลือก');
+  await expect(more).toBeVisible();
   await a.keyboard.press('Escape');
 
   // 2. a chat room hears from it
