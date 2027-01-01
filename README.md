@@ -203,7 +203,7 @@ anywhere in the house, and the people at one table hear each other wherever they
 
 | Game                       | Players | Tables | Plays for    | Notes                                                                           |
 | -------------------------- | ------- | ------ | ------------ | ------------------------------------------------------------------------------- |
-| Pok Deng (ป๊อกเด้ง)          | 2–9     | 4      | chips        | Rules researched from 13 sources ([`pokdeng.md`](docs/design/games/pokdeng.md)) |
+| Pok Deng (ป๊อกเด้ง)          | 2–10    | 4      | chips        | Rules researched from 13 sources ([`pokdeng.md`](docs/design/games/pokdeng.md)) |
 | Dummy (ดัมมี่)                | 2–4     | 2      | match points | Thai rummy, with hints ([`dummy.md`](docs/design/games/dummy.md))               |
 | XO (โอเอ็กซ์)                | 2       | 8      | points       | The reference module for writing a new game                                     |
 | Thai checkers (หมากฮอส)    | 2       | 8      | points       | Capturing is compulsory; bots up to an expert                                   |

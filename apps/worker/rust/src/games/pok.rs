@@ -73,7 +73,7 @@ pub extern "C" fn game_pok_evaluate(cards: u32, rules: u32) -> u32 {
 // produce no label. Only counts, not the eligibility of each seat, are public.
 #[no_mangle]
 pub extern "C" fn game_pok_table(seats: u32, rules: u32) -> i32 {
-    if !(2..=9).contains(&seats) {
+    if !(2..=10).contains(&seats) {
         return -1;
     }
     with_buffer(|buf| {

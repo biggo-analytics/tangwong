@@ -7,7 +7,7 @@ import { GameCover } from './GameCover';
 export const GAME_INFO: Record<string, { desc: string; pills: string[]; how: string }> = {
   pokdeng: {
     desc: 'ผลัดกันเป็นเจ้ามือ ลงชิปแล้วลุ้นป๊อกแปดป๊อกเก้า',
-    pills: ['2 ถึง 7 คน', 'ตาละ 1–2 นาที', 'ใช้ชิป'],
+    pills: ['2 ถึง 10 คน', 'ตาละ 1–2 นาที', 'ใช้ชิป'],
     how: 'ระบบแจกไพ่และคิดชิปให้ เติมบอทได้ถ้าคนไม่ครบ',
   },
   dummy: {

@@ -389,6 +389,18 @@ describe('house rules set by the owner', () => {
     expect(t.order.length + t.seats.filter((x) => x?.done).length).toBeGreaterThan(0);
   });
 
+  it('seats ten, and deals every one of them a hand', () => {
+    let s = createTable(parseRules({ maxSeats: 10 }));
+    for (let seat = 0; seat < 10; seat++) s = act(s, { t: 'sit', seat, id: `p${seat}`, name: `p${seat}`, chips: 1000 });
+    for (let seat = 1; seat < 10; seat++) s = act(s, { t: 'bet', id: `p${seat}`, amount: 10 });
+    expect(applyPok(s, { t: 'sit', seat: 10, id: 'z', name: 'z', chips: 1000 }, ctx())).toMatchObject({
+      code: 'bad_seat',
+    });
+    let t = act(s, { t: 'start', id: 'p1' });
+    t = act(t, { t: 'cut', id: t.seats[t.cutter!]!.id, at: 0 });
+    expect(t.seats.map((x) => x?.hand.length)).toEqual(Array(10).fill(2));
+  });
+
   it('only shrinks the table at the end of a round, with the round results following the players', () => {
     let s = createTable(RULES);
     s = act(s, { t: 'sit', seat: 0, id: 'dealer', name: 'd', chips: 5000 });

@@ -159,17 +159,17 @@ the cards are dealt. After that, play the round to its end first.
 
 ## The nine games
 
-| Game                    | Players                           | Time at first                   | When it runs out                                  | It ends when                                               | Tables in a house |
-| ----------------------- | --------------------------------- | ------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- | ----------------- |
-| ป๊อกเด้ง (Pok Deng)       | 2 to 9 with the dealer (set to 6) | 12 seconds a turn               | No third card                                     | You stop; it goes round by round                           | 4                 |
-| ดัมมี่ (dummy)             | 2 to 4                            | 45 seconds a turn               | Draws and discards for you                        | Somebody has 500 points                                    | 2                 |
-| โอเอ็กซ์ (XO)             | 2                                 | 15 seconds a turn               | Takes the first free square                       | One side has won 2 boards                                  | 8                 |
-| หมากฮอส (Thai checkers) | 2                                 | 45 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
-| หมากรุกสากล (chess)      | 2                                 | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
-| หมากรุกไทย (makruk)      | 2                                 | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
-| หาสายลับ (find the spy)  | 3 to 8                            | 8 minutes a round               | Everybody votes a last time on the spy            | The spy is caught, or names the place                      | 4                 |
-| ตอไม้กลางป่า (stumps)     | 3 to 6                            | 15 seconds a round              | Chooses at random for you                         | The fruit bag is empty, and one more round is over         | 4                 |
-| สีไหนเอ่ย (colour clue)   | 3 to 8                            | 60 seconds to clue, 45 to guess | Pins the cell you marked, or skips the clue giver | Somebody has the goal and everyone has given as many clues | 4                 |
+| Game                    | Players                            | Time at first                   | When it runs out                                  | It ends when                                               | Tables in a house |
+| ----------------------- | ---------------------------------- | ------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- | ----------------- |
+| ป๊อกเด้ง (Pok Deng)       | 2 to 10 with the dealer (set to 6) | 12 seconds a turn               | No third card                                     | You stop; it goes round by round                           | 4                 |
+| ดัมมี่ (dummy)             | 2 to 4                             | 45 seconds a turn               | Draws and discards for you                        | Somebody has 500 points                                    | 2                 |
+| โอเอ็กซ์ (XO)             | 2                                  | 15 seconds a turn               | Takes the first free square                       | One side has won 2 boards                                  | 8                 |
+| หมากฮอส (Thai checkers) | 2                                  | 45 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หมากรุกสากล (chess)      | 2                                  | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หมากรุกไทย (makruk)      | 2                                  | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หาสายลับ (find the spy)  | 3 to 8                             | 8 minutes a round               | Everybody votes a last time on the spy            | The spy is caught, or names the place                      | 4                 |
+| ตอไม้กลางป่า (stumps)     | 3 to 6                             | 15 seconds a round              | Chooses at random for you                         | The fruit bag is empty, and one more round is over         | 4                 |
+| สีไหนเอ่ย (colour clue)   | 3 to 8                             | 60 seconds to clue, 45 to guess | Pins the cell you marked, or skips the clue giver | Somebody has the goal and everyone has given as many clues | 4                 |
 
 Only Pok Deng uses chips. The other games count points or boards won. The numbers in this table are the values at first, and
 [each table can have its own](#open-tables-and-set-the-rules).

@@ -62,7 +62,9 @@ function seatPos(k: number, n: number): { left: number; top: number; place: Plac
   const cos = Math.cos(a);
   if (sin < -0.8) return { left: 50 + 30 * cos, top: 2, place: 'top' };
   if (sin > 0.8) return { left: 50 + 34 * cos, top: 99, place: 'bottom' };
-  return cos < 0 ? { left: 2, top: 50 + 34 * sin, place: 'left' } : { left: 98, top: 50 + 34 * sin, place: 'right' };
+  // ten at the table put two seats on each side, close to level: spread them so their chips do not meet
+  const top = 50 + (n > 9 ? 44 : 34) * sin;
+  return cos < 0 ? { left: 2, top, place: 'left' } : { left: 98, top, place: 'right' };
 }
 
 function logText(e: LogEvent, name: (seat?: number) => string): string | null {

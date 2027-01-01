@@ -10,6 +10,7 @@ import {
   makruk,
   makrukFromFen,
   makrukMoves,
+  type PokState,
   pokdeng,
   seededRng,
   spy,
@@ -78,6 +79,26 @@ it('installs each server bot without mutating the shared registry and leaves fut
   }
   const future = { ...xo, id: 'future' };
   expect(rustGame(future)).toBe(future);
+});
+
+it('matches the live views of a full Pok Deng table of ten', () => {
+  const ten: AnyGameModule = {
+    ...pokdeng,
+    setup: () => pokdeng.setup({ ...pokdeng.rules.defaults, maxSeats: 10 }),
+  };
+  const ctx = { now: 0, rng: seededRng(7) };
+  let s = seated(ten, 10);
+  const apply = (a: unknown) => {
+    const r = ten.apply(s, a, ctx);
+    if (!r.ok) throw Error(r.code);
+    s = r.state;
+  };
+  for (let seat = 1; seat < 10; seat++) apply({ t: 'bet', id: `p${seat}`, amount: 10 });
+  apply({ t: 'start', id: 'p1' });
+  const cutter = (s as PokState).cutter!;
+  apply({ t: 'cut', id: `p${cutter}`, at: 0 });
+  for (const viewer of [null, 'p0', 'p9'])
+    expect(rustGame(pokdeng).view(s, viewer)).toEqual(pokdeng.view(s as PokState, viewer));
 });
 
 for (const [g, n, rounds, steps] of [
