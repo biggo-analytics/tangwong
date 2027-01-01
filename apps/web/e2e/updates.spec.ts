@@ -7,20 +7,20 @@ import { closePeople, reserveSignup } from './helpers';
 test.afterEach(closePeople);
 test.use({ locale: 'th-TH', serviceWorkers: 'block' });
 
-const days = (feed: Locator) =>
-  feed.locator('time[datetime]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('datetime') ?? ''));
-/** Scroll on until the page says that there are no older days. */
-const toTheEnd = (feed: Locator) =>
-  expect
-    .poll(
-      () =>
-        feed.evaluate((el) => {
-          el.scrollTo(0, el.scrollHeight);
-          return el.querySelector('.news-end')?.textContent ?? '';
-        }),
-      { intervals: [100], timeout: 30_000 },
-    )
+/** Scroll down as far as it goes. Returns the days that are there, and what the page says under the last one of all. */
+const scroll = (feed: Locator) =>
+  feed.evaluate((el) => {
+    el.scrollTo(0, el.scrollHeight);
+    const days = [...el.querySelectorAll('time[datetime]')].map((node) => node.getAttribute('datetime') ?? '');
+    return { days, end: el.querySelector('.news-end')?.textContent ?? '' };
+  });
+/** Scroll on until the page says that there are no older days, and return them all. */
+async function toTheEnd(feed: Locator) {
+  await expect
+    .poll(async () => (await scroll(feed)).end, { intervals: [100], timeout: 30_000 })
     .toMatch(/^(ครบทุกวันแล้ว|That is everything)/);
+  return (await scroll(feed)).days;
+}
 const checkWidth = async (feed: Locator) =>
   expect(await feed.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 
@@ -32,8 +32,7 @@ test('a guest can open the real daily updates, switch language and read them on 
   await expect(feed.getByRole('heading', { level: 1 })).toContainText('มีอะไรใหม่');
   await expect(feed.getByRole('tab', { name: 'สรุปรายวัน' })).toHaveAttribute('aria-selected', 'true');
   await expect(feed.locator('.news-day summary').first()).toBeVisible();
-  await toTheEnd(feed);
-  const dates = await days(feed);
+  const dates = await toTheEnd(feed);
   expect(dates.length).toBeGreaterThan(0);
   expect(dates).toEqual([...new Set(dates)].sort().reverse());
   await page.setViewportSize({ width: 320, height: 568 });
@@ -41,7 +40,10 @@ test('a guest can open the real daily updates, switch language and read them on 
   await expect(month).toHaveValue('');
   const period = dates[0]!.slice(0, 7);
   await month.selectOption(period);
-  await expect.poll(() => days(feed)).toEqual(dates.filter((day) => day.startsWith(period)));
+  // a month comes in steps as well
+  await expect
+    .poll(async () => (await scroll(feed)).days, { intervals: [100] })
+    .toEqual(dates.filter((day) => day.startsWith(period)));
   await checkWidth(feed);
   await page.getByLabel('ธีม', { exact: true }).selectOption('night');
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'night');
@@ -52,8 +54,7 @@ test('a guest can open the real daily updates, switch language and read them on 
   await expect(english).toHaveValue(period);
   await feed.getByRole('button', { name: 'Clear filters' }).click();
   await expect(english).toHaveValue('');
-  await toTheEnd(feed);
-  expect(await days(feed)).toEqual(dates);
+  expect(await toTheEnd(feed)).toEqual(dates);
   await checkWidth(feed);
   // A direct public visit should remain readable while the separate session endpoint is unavailable.
   await page.route('**/api/me', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
@@ -93,8 +94,7 @@ test('a long history arrives file by file while people scroll, as a summary and 
   await expect(newest).toBeInViewport();
 
   expect(asked).not.toContain('/updates/1.json');
-  await toTheEnd(feed);
-  expect(await days(feed)).toEqual(latest.days.map(([day]: [string]) => day));
+  expect(await toTheEnd(feed)).toEqual(latest.days.map(([day]: [string]) => day));
   expect([...asked].sort()).toEqual(['/updates/1.json', '/updates/2.json', '/updates/3.json', '/updates/latest.json']);
   await checkWidth(feed);
   await feed.getByRole('button', { name: 'ขึ้นบนสุด' }).click();
