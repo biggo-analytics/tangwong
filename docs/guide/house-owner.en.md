@@ -350,10 +350,12 @@ To link a LINE group:
 
 After linking, Daily starters and the owner for other meetings can [review a summary and share it with the group](meetings.en.md#share-with-the-linked-line-group). Tell the team and check who is in the LINE group before confirming. Everyone in the group can read the message.
 
-To add a GitHub repository, press **เพิ่ม repo** in **ตั้งค่าบ้าน → GitHub**, allow it in the GitHub tab that opens,
-come back, tick the repositories and press **เพิ่มที่เลือก** (add the chosen ones). If one is missing, press
-**เลือก repo เพิ่มในหน้า GitHub** (choose more repositories on GitHub) under the list, tick it on GitHub, come back and
-press **โหลดรายการใหม่** (load the list again). Your account also needs write access to that repository. The badge
+To add a GitHub repository, open **ตั้งค่าบ้าน → GitHub**. Both steps are there from the start. Step 1, **ไปติ๊กที่ GitHub**
+(go and tick on GitHub), opens GitHub, where you tick the repositories that TangWong may read (skip it if you ticked them
+before). Step 2, **ดึงรายชื่อมาเลือก** (fetch the list to choose from), brings the new repositories to the house when you
+come back: tick the ones you want and press **เพิ่ม … repo เข้าบ้าน** (add … repositories to the house). If it says
+**ดึงแล้ว ไม่มี repo ใหม่** (fetched, nothing new), go back to step 1, tick the repository and fetch again. The fetched list
+stays for 10 minutes. Your account also needs write access to that repository. The badge
 **ขาดการเชื่อม** means that GitHub no longer gives access. A new owner has to add the repositories again.
 
 ## Files and space

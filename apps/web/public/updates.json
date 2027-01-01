@@ -1,5 +1,18 @@
 [
   {
+    "id": "github-feed-rows",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ข่าว GitHub ในแชทเป็นแถวแน่น และตั้งค่า GitHub ของบ้านเห็น 2 ขั้น",
+      "ข่าวของ repo เดียวกันรวมเป็นกลุ่ม ข่าวละ 2 บรรทัด กดดูชื่อเต็มและปุ่มเปิดได้ หน้าตั้งค่าบ้านมีปุ่ม ไปติ๊กที่ GitHub กับ ดึงรายชื่อมาเลือก ไม่ต้องกดโหลดเอง"
+    ],
+    "en": [
+      "GitHub news in chat is compact rows, and house settings show two steps",
+      "News from one repository is grouped, two lines each, with the whole name and the open buttons on a tap. House settings have go-and-tick-on-GitHub and fetch-the-list buttons, with nothing to reload by hand."
+    ]
+  },
+  {
     "id": "github-add-repo-one-way",
     "day": null,
     "kind": "improved",

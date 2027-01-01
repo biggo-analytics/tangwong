@@ -1,4 +1,4 @@
-import { type TeamConnector, TeamConnectSchema, TeamRequestSchema } from '@tangwong/protocol/team';
+import { parseGithubEvent, type TeamConnector, TeamConnectSchema, TeamRequestSchema } from '@tangwong/protocol/team';
 import type { Context, Hono } from 'hono';
 import * as v from 'valibot';
 import { member, space } from './access';
@@ -7,12 +7,11 @@ import { availabilityStart } from './calendar';
 import { directory } from './house-wipe';
 import { type App, fail, grantRevoked, limit, TEAM_SHORTCUT } from './http';
 import { connectable, githubApp, githubRepositories } from './team-connect';
+import { FAKE_INSTALL } from './team-connect-fake';
 import { verifyGithubDelivery, verifySlackShortcut, verifyTeamHook } from './team-integrations';
 
 const path = '/api/houses/:id/team/:zone';
 const hook = '/api/team/hooks/:provider/:house/:zone';
-// the e2e server has no GitHub App: its answer still names an install page, as a real one does
-const FAKE_INSTALL = 'https://github.com/apps/tangwong-test/installations/new';
 
 const zoneOf = (zone = '') => {
   if (!/^(meet|rm[1-9]\d{0,15})$/.test(zone) || (zone !== 'meet' && !Number.isSafeInteger(Number(zone.slice(2)))))
@@ -112,6 +111,81 @@ async function githubHomeStart(c: Context<App>) {
     url: `https://github.com/login/oauth/authorize?${new URLSearchParams({ client_id, state, redirect_uri: githubCallbackUrl(c) })}`,
     install: `https://github.com/apps/${slug}/installations/new`,
   });
+}
+
+/**
+ * Only the e2e server (E2E_FAKE_TEAM): the news GitHub would send for a repository of the house, run through the real
+ * parser, so a chat room has cards to draw. `part` 1 is a merged PR and a deploy, 2 is a failed run.
+ */
+async function githubFakeNews(c: Context<App>) {
+  if (!c.env.E2E_FAKE_TEAM) throw fail(404, 'no_route');
+  const { id, s } = await member(c);
+  if (!(await space(c, id).ghHomeMay(s.uid))) throw fail(403, 'not_allowed');
+  const input = v.safeParse(
+    v.object({
+      repo: v.pipe(v.string(), v.regex(/^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/)),
+      part: v.picklist([1, 2]),
+    }),
+    await c.req.json().catch(() => null),
+  );
+  if (!input.success) throw fail(400, 'bad_input');
+  const { repo, part } = input.output;
+  const repository = { full_name: repo, default_branch: 'main' };
+  const sha = 'a1b2c3d'.padEnd(40, '0');
+  const events: [string, unknown][] =
+    part === 1
+      ? [
+          [
+            'pull_request',
+            {
+              repository,
+              action: 'closed',
+              pull_request: {
+                number: 312,
+                title:
+                  'Merge the add-repository buttons into one way and fix the help text of the GitHub settings page',
+                merged: true,
+                user: { login: 'nonwat' },
+                base: { ref: 'main' },
+                changed_files: 6,
+                additions: 84,
+                deletions: 51,
+              },
+            },
+          ],
+          [
+            'deployment_status',
+            {
+              repository,
+              deployment_status: { state: 'success' },
+              deployment: { id: 77, sha, ref: 'main', environment: 'production' },
+            },
+          ],
+        ]
+      : [
+          [
+            'workflow_run',
+            {
+              repository,
+              action: 'completed',
+              workflow_run: {
+                name: 'e2e (webkit)',
+                status: 'completed',
+                conclusion: 'failure',
+                head_sha: sha,
+                head_branch: 'feat/room-search',
+                pull_requests: [{ number: 315 }],
+              },
+            },
+          ],
+        ];
+  const stamp = Date.now();
+  for (const [i, [event, payload]] of events.entries()) {
+    const hit = parseGithubEvent(event, payload);
+    // the test server's GitHub link has installation 1 (team-connect-fake.ts)
+    if (hit) await space(c, id).teamGithubHook('1', repo.toLowerCase(), `fake-${part}-${stamp}-${i}`, hit);
+  }
+  return c.json({ ok: true });
 }
 
 const back = 'ปิดแท็บนี้แล้วกลับไปที่พื้นที่ทีม';
@@ -258,6 +332,7 @@ export function teamRoutes(app: Hono<App>) {
   app.get('/api/team/availability/cancelled', (c) => c.text('ยังไม่ได้แชร์เวลาว่าง กลับไปที่พื้นที่ทีมแล้วโหลดใหม่เพื่อลองอีกครั้ง'));
   app.post('/api/houses/:id/team/:zone/connect', connect);
   app.post('/api/houses/:id/github/start', githubHomeStart);
+  app.post('/api/houses/:id/github/fake-news', githubFakeNews);
   app.get(githubCallbackPath, githubCallback);
   app.post('/api/team/connect/trello', trelloReturn);
   app.post('/api/team/hooks/github-app', appHook);

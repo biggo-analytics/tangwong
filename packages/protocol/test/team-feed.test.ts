@@ -191,3 +191,58 @@ it('merges later events of one ref in place, keeps failing check names together,
   expect(feedForLevel('fail', { ...run, state: 'ok' })).toBe(false);
   expect(feedForLevel('all', run)).toBe(true);
 });
+
+it('gives every card the whole name, the status word and the rest of the line, beside the old title and detail', () => {
+  const long = 'Add the tab '.repeat(12).trim();
+  const merged = parseGithubEvent('pull_request', {
+    repository,
+    action: 'closed',
+    pull_request: { ...pull, title: long, merged: true, changed_files: 2, additions: 5, deletions: 1 },
+  })!.card;
+  // the title is not cut to a line: the screen does that, and a tap shows it all
+  expect(merged).toMatchObject({ name: long, word: 'merge แล้ว', meta: 'PR #7 · demo', title: 'PR #7 merge แล้ว' });
+  expect(merged.detail).toContain('2 ไฟล์');
+  const review = parseGithubEvent('pull_request_review', {
+    repository,
+    action: 'submitted',
+    review: { state: 'changes_requested', user: { login: 'mina-k' } },
+    pull_request: pull,
+  })!.card;
+  expect(review).toMatchObject({ name: 'Add the tab', word: 'ขอให้แก้', meta: 'PR #7 · รีวิวโดย mina-k' });
+  const run = parseGithubEvent('workflow_run', {
+    repository,
+    action: 'completed',
+    workflow_run: {
+      name: 'e2e',
+      status: 'completed',
+      conclusion: 'failure',
+      head_sha: sha,
+      head_branch: 'feat/x',
+      pull_requests: [{ number: 7 }],
+    },
+  })!.card;
+  expect(run).toMatchObject({ name: 'e2e', word: 'CI ล้ม', meta: 'PR #7 · feat/x' });
+  const deploy = parseGithubEvent('deployment_status', {
+    repository,
+    deployment_status: { state: 'success' },
+    deployment: { id: 3, sha, ref: 'main', environment: 'production' },
+  })!.card;
+  expect(deploy).toMatchObject({ name: 'deploy production', word: 'สำเร็จ', meta: 'main aaaaaaa' });
+  const push = parseGithubEvent('push', {
+    repository,
+    ref: 'refs/heads/main',
+    after: sha,
+    head_commit: { message: 'Fix it\n\nmore' },
+    sender: { login: 'demo' },
+  })!.card;
+  expect(push).toMatchObject({ name: 'Fix it', word: 'push', meta: 'main · aaaaaaa · demo' });
+  // a failing check that names itself does not take the run's name away
+  const check = parseGithubEvent('check_run', {
+    repository,
+    action: 'completed',
+    check_run: { name: 'e2e (webkit)', conclusion: 'failure', head_sha: sha, check_suite: { head_branch: 'feat/x' } },
+  })!.card;
+  const both = mergeCard(run, check);
+  expect(both).toMatchObject({ name: 'e2e', lines: ['e2e (webkit)'], meta: expect.stringContaining('feat/x') });
+  expect(mergeCard(check, run)).toMatchObject({ name: 'e2e', lines: ['e2e (webkit)'] });
+});

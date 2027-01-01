@@ -269,3 +269,50 @@ it('gives an older house the new tables when its object wakes', async () => {
   });
   expect(left).toEqual(expect.arrayContaining(['gh_chat_cards', 'gh_chat_feeds', 'gh_house_repos']));
 });
+
+it('tells the owner alone whether the list was fetched and where to allow more repositories', async () => {
+  const a = await signup('เจ้าของ5');
+  const b = await signup('สมาชิก5');
+  const { id } = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, id);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  const cb = await open(id, b.cookie);
+  await cb.next('welcome');
+
+  // not fetched yet: no `pulled`, so the screen shows the first look
+  gh(ca, { op: 'state' });
+  const first = (await ca.next('gh.state')).state;
+  expect(first.pulled).toBeUndefined();
+  expect(first.offered).toBeUndefined();
+
+  // fetched, and nothing new came of it: the list is empty but `pulled` says it was asked
+  await runInDurableObject(stub(id), (_i, s) => {
+    s.storage.sql.exec(
+      'INSERT INTO gh_house_repos(repo, installation, uid, at) VALUES (?, ?, ?, ?)',
+      'acme/web',
+      '7',
+      a.uid,
+      Date.now(),
+    );
+  });
+  expect(await stub(id).ghHomeStage(a.uid, [{ id: 'acme/web', installation: '7' }])).toBe(true);
+  gh(ca, { op: 'state' });
+  const none = (await ca.next('gh.state')).state;
+  expect(none.pulled).toBe(true);
+  expect(none.offered).toBeUndefined();
+
+  // the install page is kept once known and goes to the owner only
+  await runInDurableObject(stub(id), (i) => {
+    (i as unknown as { setKv(k: string, v: string): void }).setKv(
+      'gh:install',
+      'https://github.com/apps/tangwong-test/installations/new',
+    );
+  });
+  gh(ca, { op: 'state' });
+  expect((await ca.next('gh.state')).state.install).toBe('https://github.com/apps/tangwong-test/installations/new');
+  gh(cb, { op: 'state' });
+  const other = (await cb.next('gh.state')).state;
+  expect(other.install).toBeUndefined();
+  expect(other.pulled).toBeUndefined();
+});

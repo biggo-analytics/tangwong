@@ -46,6 +46,14 @@ export interface FeedCard {
   ref: string;
   title: string;
   detail?: string;
+  /**
+   * Added later, all optional: the chat draws a news row from them. Cards stored before have none of them and are drawn
+   * from `title` and `detail`. `name` is the PR title or the name of the run, whole; `word` is the status in a word;
+   * `meta` is the rest of the second line (PR number, person, branch).
+   */
+  name?: string;
+  word?: string;
+  meta?: string;
   /** Names of the failing checks. */
   lines?: string[];
   links: { label: string; url: string }[];
@@ -189,6 +197,9 @@ function parse(event: string, payload: unknown): FeedHit | null {
           ref: `pr:${n}`,
           title: `PR #${n} ${merged ? 'merge แล้ว' : action === 'closed' ? 'ปิดแล้ว' : 'เปิดใหม่'}`,
           detail: clip(`${pr.title} · ${login(pr.user?.login) ?? ''}${size}`, 200),
+          name: clip(pr.title, 200),
+          word: merged ? 'merge แล้ว' : action === 'closed' ? 'ปิดแล้ว' : 'เปิดใหม่',
+          meta: [`PR #${n}`, login(pr.user?.login)].filter(Boolean).join(' · '),
           links: [{ label: 'เปิด PR', url: githubUrl(r.full_name, 'pull', String(n)) }],
         },
         branch: pr.base.ref,
@@ -209,6 +220,11 @@ function parse(event: string, payload: unknown): FeedHit | null {
           ref: `review:${n}`,
           title: `${state === 'approved' ? 'อนุมัติ' : 'ขอให้แก้'} · PR #${n}`,
           detail: clip(`${p.pull_request.title} · รีวิวโดย ${login(p.review.user?.login) ?? ''}`, 200),
+          name: clip(p.pull_request.title, 200),
+          word: state === 'approved' ? 'อนุมัติ' : 'ขอให้แก้',
+          meta: [`PR #${n}`, p.review.user?.login && `รีวิวโดย ${login(p.review.user.login) ?? ''}`]
+            .filter(Boolean)
+            .join(' · '),
           links: [{ label: 'เปิด PR', url: githubUrl(p.repository.full_name, 'pull', String(n)) }],
         },
         branch: p.pull_request.base.ref,
@@ -230,6 +246,9 @@ function parse(event: string, payload: unknown): FeedHit | null {
           ref: `ci:${w.head_sha}`,
           title: `${failed ? 'CI ล้ม' : done ? 'CI ผ่าน' : 'CI กำลังรัน'}${pr ? ` · PR #${pr}` : ''}`,
           detail: clip(`${w.name ?? 'workflow'} · ${branchOf(w.head_branch)}`, 200),
+          name: clip(w.name ?? 'workflow', 120),
+          word: failed ? 'CI ล้ม' : done ? 'CI ผ่าน' : 'CI กำลังรัน',
+          meta: [pr ? `PR #${pr}` : '', clip(branchOf(w.head_branch), 80)].filter(Boolean).join(' · '),
           links: [
             ...(safe(w.html_url) ? [{ label: 'ดู log', url: safe(w.html_url)! }] : []),
             ...(pr ? [{ label: 'เปิด PR', url: githubUrl(p.repository.full_name, 'pull', String(pr)) }] : []),
@@ -254,6 +273,8 @@ function parse(event: string, payload: unknown): FeedHit | null {
           ref: `ci:${c.head_sha}`,
           title: `CI ล้ม${pr ? ` · PR #${pr}` : ''}`,
           lines: [clip(c.name, 120)],
+          word: 'CI ล้ม',
+          meta: [pr ? `PR #${pr}` : '', clip(branchOf(c.check_suite?.head_branch), 80)].filter(Boolean).join(' · '),
           links: [
             ...(safe(c.html_url) ? [{ label: 'ดู log ที่ล้ม', url: safe(c.html_url)! }] : []),
             ...(pr ? [{ label: 'เปิด PR', url: githubUrl(p.repository.full_name, 'pull', String(pr)) }] : []),
@@ -277,6 +298,9 @@ function parse(event: string, payload: unknown): FeedHit | null {
           ref: `deploy:${p.deployment.id}`,
           title: `deploy ${bad ? 'ล้ม' : 'สำเร็จ'}${p.deployment.environment ? ` · ${clip(p.deployment.environment, 40)}` : ''}`,
           detail: `${branchOf(p.deployment.ref)} ${p.deployment.sha.slice(0, 7)}`,
+          name: `deploy${p.deployment.environment ? ` ${clip(p.deployment.environment, 40)}` : ''}`,
+          word: bad ? 'ล้ม' : 'สำเร็จ',
+          meta: `${clip(branchOf(p.deployment.ref), 80)} ${p.deployment.sha.slice(0, 7)}`,
           links: [
             ...(url ? [{ label: bad ? 'ดู log' : 'ดูรายละเอียด', url }] : []),
             { label: 'ดู commit', url: githubUrl(p.repository.full_name, 'commit', p.deployment.sha) },
@@ -302,6 +326,9 @@ function parse(event: string, payload: unknown): FeedHit | null {
             `${sha7} · ${p.head_commit?.message.split('\n')[0] ?? ''} · ${login(p.sender?.login) ?? ''}`,
             200,
           ),
+          name: clip(p.head_commit?.message.split('\n')[0] || `push เข้า ${b}`, 200),
+          word: 'push',
+          meta: [clip(b, 60), sha7, login(p.sender?.login)].filter(Boolean).join(' · '),
           links: [{ label: 'ดู commit', url: githubUrl(p.repository.full_name, 'commit', p.after) }],
         },
         branch: b,
@@ -380,6 +407,10 @@ export function mergeCard(old: FeedCard | undefined, next: FeedCard): FeedCard {
   const lines = [...new Set([...(old.lines ?? []), ...(next.lines ?? [])])].slice(0, MAX_LINES);
   // a check naming itself must not turn a card that already shows the whole run back into a bare one
   const keepDetail = !next.detail && old.detail ? { detail: old.detail } : {};
+  const keepRow = {
+    ...(!next.name && old.name ? { name: old.name } : {}),
+    ...(!next.meta && old.meta ? { meta: old.meta } : {}),
+  };
   const links = [...next.links, ...old.links.filter((l) => !next.links.some((n) => n.label === l.label))];
-  return { ...next, ...keepDetail, ...(lines.length ? { lines } : {}), links: links.slice(0, 4) };
+  return { ...next, ...keepDetail, ...keepRow, ...(lines.length ? { lines } : {}), links: links.slice(0, 4) };
 }

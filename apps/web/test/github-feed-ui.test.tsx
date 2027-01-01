@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HouseSession } from '../src/lib/house';
-import { FeedCardRow } from '../src/ui/FeedCard';
+import { FeedCardRow, FeedGroup } from '../src/ui/FeedCard';
 import { FeedSettings } from '../src/ui/Meeting';
 
 const host = document.createElement('div');
@@ -67,4 +67,53 @@ it('loads feed settings only for members with an active feed and limits configur
   expect(send).toHaveBeenLastCalledWith({ t: 'mt.feed.set', cfg: { ...DEFAULT_FEED, ciPass: true } });
   act(() => render(<FeedSettings house={fake(false, true, false)} />, host));
   expect(host.querySelector('details')).toBeNull();
+});
+
+it('draws news of one repository as one block of two-line rows, and a tap shows the whole name and the links', () => {
+  const long = 'Make the chat keep the news of a repository together in one block '.repeat(2).trim();
+  const items = [
+    {
+      m: { id: 1, at: Date.now() },
+      card: {
+        kind: 'pr' as const,
+        state: 'ok' as const,
+        ref: 'pr:1',
+        title: 'PR #1 merge แล้ว',
+        detail: `${long} · demo`,
+        name: long,
+        word: 'merge แล้ว',
+        meta: 'PR #1 · demo',
+        links: [{ label: 'เปิด PR', url: 'https://github.com/o/r/pull/1' }],
+      },
+    },
+    {
+      // a card stored before the new fields: drawn from its title and detail
+      m: { id: 2, at: Date.now() },
+      card: {
+        kind: 'ci' as const,
+        state: 'bad' as const,
+        ref: 'ci:1',
+        title: 'CI ล้ม · PR #2',
+        detail: 'e2e · feat/x',
+        links: [{ label: 'ดู log', url: 'https://github.com/o/r/runs/1' }],
+      },
+    },
+  ];
+  act(() => render(<ol>{<FeedGroup repo="o/r" items={items} />}</ol>, host));
+  expect(host.querySelectorAll('.ghgh b')).toHaveLength(1);
+  expect(host.querySelector('.ghgh b')?.textContent).toBe('r');
+  expect(host.textContent).toContain('2 ข่าว');
+  const rows = host.querySelectorAll<HTMLButtonElement>('.ghr');
+  expect(rows).toHaveLength(2);
+  expect(rows[0]!.textContent).toContain('merge แล้ว');
+  expect(rows[0]!.textContent).toContain('PR #1 · demo');
+  expect(rows[1]!.textContent).toContain('CI ล้ม · PR #2');
+  expect(rows[1]!.textContent).toContain('ไม่สำเร็จ');
+  expect(rows[1]!.textContent).toContain('e2e · feat/x');
+  // the links wait behind the tap
+  expect(host.querySelector('a')).toBeNull();
+  act(() => rows[0]!.click());
+  expect(rows[0]!.getAttribute('aria-expanded')).toBe('true');
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('https://github.com/o/r/pull/1');
+  expect(host.querySelector('a')?.getAttribute('rel')).toContain('noopener');
 });
