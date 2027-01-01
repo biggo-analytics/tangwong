@@ -13,12 +13,8 @@ test('the owner links GitHub once and a chat room takes the repository with its 
   await a.getByRole('button', { name: 'สมาชิก' }).click();
   await a.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
   const group = a.locator('section.nsgrp').filter({ has: a.getByRole('heading', { name: 'GitHub' }) });
-  // the test sign-in has no GitHub App, so its answer is given the install page a real one carries
+  // the test server's GitHub answer names this install page (FAKE_INSTALL in team-routes.ts)
   const install = 'https://github.com/apps/tangwong-test/installations/new';
-  await a.route('**/github/start', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), install } });
-  });
   const tab = a.context().waitForEvent('page');
   await group.getByRole('button', { name: 'เพิ่ม repo' }).click();
   const provider = await tab;
