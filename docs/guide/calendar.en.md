@@ -13,6 +13,10 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 
 ## Look at the calendar
 
+- **Open from:** **นัด → ปฏิทิน** (plan, calendar)
+- **What it does:** See appointments and dates by month, week, day or list
+- **Who can use it:** Everyone · every plan
+
 | View              | What you see                                                                               |
 | ----------------- | ------------------------------------------------------------------------------------------ |
 | **เดือน** (month)  | The whole month. Press the number on a full day to see the rest                            |
@@ -27,6 +31,10 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 - All times are Thai time.
 
 ### Choose what it shows
+
+- **Open from:** The options beside the calendar; on a narrow screen press **ตัวกรองและเครื่องมือ** (filters and tools)
+- **What it does:** Choose which groups show, including **เฉพาะของฉัน** (mine only)
+- **Who can use it:** Everyone, per device · every plan
 
 The choices are beside the calendar. On a narrow screen press **ตัวกรองและเครื่องมือ** (filters and tools) at the top.
 
@@ -47,6 +55,10 @@ with the button **แสดงทั้งหมด** (show all).
 
 ### Keys
 
+- **Open from:** Press keys on the calendar page
+- **What it does:** Move through time, switch views and make an appointment
+- **Who can use it:** Anyone with a keyboard · every plan
+
 | Key                     | What it does              |
 | ----------------------- | ------------------------- |
 | **T**                   | Today                     |
@@ -55,6 +67,11 @@ with the button **แสดงทั้งหมด** (show all).
 | **C**                   | A new appointment         |
 
 ## Make an appointment or an important date
+
+- **Open from:** **นัด → ปฏิทิน** → **นัดใหม่** (new appointment)
+- **What it does:** Make an appointment with invitees, or an important date for the house
+- **Who can use it:** Every member · every plan
+- **Limits:** 200 invitees; 2,000 characters of details
 
 Every member can make one.
 
@@ -78,6 +95,10 @@ Every member can make one.
 
 ### Let it repeat
 
+- **Open from:** The field **ซ้ำ** (repeat) in the appointment form
+- **What it does:** Repeat on a schedule, set the end and handle holidays
+- **Who can use it:** Whoever creates or edits it · every plan
+
 Under **ซ้ำ** pick one of the usual ways, such as **ทุกวันทำงาน** (every working day) or every week on the same day. With
 **กำหนดเอง…** (custom) you say every how many days, weeks, months or years, and on which weekdays.
 
@@ -87,6 +108,10 @@ Under **ซ้ำ** pick one of the usual ways, such as **ทุกวันท�
 - Below these you see the first six days, to check before you save.
 
 ### Find a time when everybody is free
+
+- **Open from:** **หาเวลาที่ว่างตรงกัน** (find a common free time) beside the calendar or in the form
+- **What it does:** Suggests times when the chosen people and room are free
+- **Who can use it:** Everyone · every plan
 
 1. Press **หาเวลาที่ว่างตรงกัน** (find a time) beside the calendar or in the form.
 2. Choose who has to come, how long it takes, and the room if you need one.
@@ -98,6 +123,10 @@ not answered an appointment counts as busy then.
 
 ## Answer an invitation
 
+- **Open from:** Press the appointment in the calendar, or open it from the bell
+- **What it does:** Say whether you come
+- **Who can use it:** Invitees · every plan
+
 People who are invited get a notice in the bell and find the appointment under **รอคุณตอบ** (waiting for you) beside the
 calendar. Open it and choose **มา** (yes), **อาจจะมา** (maybe) or **ไม่มา** (no). You can change your mind later.
 
@@ -105,6 +134,10 @@ When it repeats, first choose whether you answer for **ทุกครั้ง*
 the time changes, the answers are cleared and everybody is asked again.
 
 ## Move, change and delete
+
+- **Open from:** Press the appointment in the calendar
+- **What it does:** Drag, edit or delete it
+- **Who can use it:** The author and holders of **ดูแลบอร์ด โน้ต ไฟล์** · every plan
 
 The maker of an entry can do this. People with the right **ดูแลบอร์ด โน้ต ไฟล์** (board, notes, files) can do it with every entry
 that they see.
@@ -123,6 +156,10 @@ What comes from another part of the house is changed there: the due date in the 
 
 ## Notices
 
+- **Open from:** The bell, and **เชื่อมกับปฏิทินอื่น และตั้งค่า** for **สรุปของวันทุกเช้า** (the morning summary)
+- **What it does:** Reminders and a morning summary
+- **Who can use it:** Each person for themselves · every plan
+
 | When                                                                  | Who hears of it                                                                      | Where                        |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------- |
 | Somebody invites you, changes the day, time or place, or calls it off | The people who are invited                                                           | The bell, the device, e-mail |
@@ -135,6 +172,10 @@ The list of the day has your appointments, your due tasks and who is on leave. T
 device and by e-mail. The switch for the calendar there is **นัดหมายและนัดวง** (appointments and plans).
 
 ## See it in another calendar
+
+- **Open from:** **นัด → ปฏิทิน** → **เชื่อมกับปฏิทินอื่น และตั้งค่า** (connect other calendars and settings)
+- **What it does:** See the calendar in Google, Apple, Outlook or as an `.ics` file
+- **Who can use it:** Everyone · every plan
 
 Add it once, and the appointments of the house show in your own Google Calendar, Apple calendar or Outlook.
 
@@ -152,6 +193,10 @@ Add it once, and the appointments of the house show in your own Google Calendar,
 For a single appointment, open it and press **Google** or **ไฟล์ .ics**. Such a copy does not follow later changes.
 
 ## Settings for the whole house
+
+- **Open from:** **นัด → ปฏิทิน** → **เชื่อมกับปฏิทินอื่น และตั้งค่า**, part **ของทั้งบ้าน** (for the whole house)
+- **What it does:** Settings that apply to everybody’s calendar
+- **Who can use it:** The owner or **จัดการฟอร์ม** · every plan
 
 People with the right **จัดการฟอร์ม** (manage forms) also see **ของทั้งบ้าน** (for the whole house) in **เชื่อมกับปฏิทินอื่น
 และตั้งค่า**.
