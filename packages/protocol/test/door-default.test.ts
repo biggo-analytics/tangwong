@@ -4,10 +4,14 @@ import {
   defaultPrefabDoors,
   doorAim,
   doorShown,
+  doorsIntoOwned,
   type Layout,
+  opensIntoOwned,
   PREFABS,
+  plusBuilt,
   prefabById,
   prefabPiecesFor,
+  roomChanged,
   toggleDoor,
 } from '../src';
 
@@ -100,5 +104,41 @@ describe('where the door tool points', () => {
     const made: Layout = { ...house, doors: [{ id: 5, x: 74, y: 17, w: 2, h: 1 }] };
     const at = doorAim(made, 75.5, 18.6);
     expect(toggleDoor(made, at.x, at.y)).toMatchObject({ ok: true, action: 'remove', id: 5 });
+  });
+});
+
+describe("a door in the wall of somebody's room", () => {
+  const room = { id: 1, name: '', x: 70, y: 10, w: 8, h: 7, floor: 0, wall: 0, owner: 'u1' };
+  const house: Layout = { ...empty, map: 'v3', rooms: [room] };
+
+  it('counts for everybody but the owner, from either side of the wall', () => {
+    const shared = [{ x: 77, y: 12, w: 1, h: 2 }];
+    expect(doorsIntoOwned(house, shared, 'u2')).toBe(true);
+    expect(doorsIntoOwned(house, shared, 'u1')).toBe(false);
+    expect(doorsIntoOwned(house, [{ x: 78, y: 12, w: 1, h: 2 }], 'u2')).toBe(false);
+  });
+});
+
+describe('a doorway a corridor would make', () => {
+  const room = { id: 1, name: '', x: 70, y: 4, w: 8, h: 7, floor: 0, wall: 0, owner: 'u1' };
+  const house: Layout = { ...empty, map: 'v3', rooms: [room] };
+
+  it('counts when it is new and in somebody else’s wall', () => {
+    const into = plusBuilt(house, { corridors: [{ x: 77, y: 6, w: 6, h: 2 }] });
+    expect(opensIntoOwned(house, into, 'u2')).toBe(true);
+    expect(opensIntoOwned(house, into, 'u1')).toBe(false);
+    expect(opensIntoOwned(into, into, 'u2')).toBe(false);
+    expect(opensIntoOwned(house, plusBuilt(house, { corridors: [{ x: 90, y: 6, w: 6, h: 2 }] }), 'u2')).toBe(false);
+  });
+
+  it('is seen in a room built, moved or resized between a corridor and the wall', () => {
+    const corridor = plusBuilt(house, { corridors: [{ x: 72, y: 12, w: 2, h: 8 }] });
+    expect(opensIntoOwned(house, corridor, 'u2')).toBe(false);
+    const between = { x: 70, y: 10, w: 8, h: 10 };
+    expect(opensIntoOwned(corridor, plusBuilt(corridor, { rooms: [between] }), 'u2')).toBe(true);
+    const away = plusBuilt(corridor, { rooms: [{ ...between, x: 90 }] });
+    const id = away.rooms.at(-1)!.id;
+    for (const moved of [true, false])
+      expect(opensIntoOwned(away, roomChanged(away, id, between, moved), 'u2')).toBe(true);
   });
 });

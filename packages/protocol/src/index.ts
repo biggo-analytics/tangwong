@@ -2353,6 +2353,7 @@ export interface ApiError {
 }
 export * from './desk';
 export * from './door-aim';
+export * from './owned-door';
 
 export interface MeetTarget {
   id: number;

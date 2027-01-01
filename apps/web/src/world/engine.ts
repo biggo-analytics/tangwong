@@ -64,6 +64,7 @@ import {
   plateText,
   plotStep,
   prefabById,
+  prefabWalls,
   type Room,
   roomFloor,
   roomVoice,
@@ -3523,6 +3524,20 @@ export class World {
     return this.decor.map((d) => ({ x: d.x, y: d.y }));
   }
 
+  /**
+   * Would the house refuse this because it cuts a doorway into a room that is somebody else's? (Its own rule: `doors` are
+   * the ones the step brings, `after` is the layout with the step taken.)
+   */
+  private intoOwned(doors: readonly TileRect[], after?: () => Layout): boolean {
+    const uid = this.c.me.uid;
+    const perms = this.c.house.permsOf(uid);
+    if (perms.has('build') && perms.has('seeall')) return false;
+    const rules = builderRules();
+    return (
+      rules.doorsIntoOwned(this.layout, doors, uid) || (!!after && rules.opensIntoOwned(this.layout, after(), uid))
+    );
+  }
+
   private makeGhost(tool: BuildGhost['tool'], rect: TileRect, pinned: boolean, room?: number): BuildGhost {
     const rules = builderRules();
     if ((tool === 'edit' || tool === 'move') && room !== undefined) {
@@ -3530,10 +3545,14 @@ export class World {
         tool === 'edit'
           ? rules.checkRoomEdit(this.layout, room, rect, this.anchors())
           : rules.checkRoomMove(this.layout, room, rect.x, rect.y, this.anchors());
+      if (c.ok && this.intoOwned([], () => rules.roomChanged(this.layout, room, rect, tool === 'move')))
+        return { tool, rect, room, ok: false, reason: 'room_owned', pinned };
       return { tool, rect, room, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'door') {
       const r = rules.toggleDoor(this.layout, rect.x, rect.y);
+      if (r.ok && this.intoOwned([r.rect]))
+        return { tool, rect: r.rect, ok: false, reason: 'room_owned', action: r.action, pinned };
       return r.ok
         ? { tool, rect: r.rect, ok: true, action: r.action, pinned }
         : { tool, rect: { x: rect.x, y: rect.y, w: 1, h: 1 }, ok: false, reason: r.reason, pinned };
@@ -3559,6 +3578,19 @@ export class World {
         if (spots.some((r) => feet.some((f) => overlap(f, [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE]))))
           c = { ok: false, reason: 'has_decor' };
       }
+      if (c.ok) {
+        const at = shiftPlan(plan, dx, dy);
+        const parts = at.rooms.map((r) => planRoom(r)!);
+        const doors = parts.flatMap((q) => q.doors);
+        const after = () =>
+          rules.plusBuilt(this.layout, {
+            rooms: parts.map((q) => q.rect),
+            corridors: at.corridors,
+            walls: parts.flatMap((q) => q.walls),
+            doors,
+          });
+        if (this.intoOwned(doors, after)) c = { ok: false, reason: 'room_owned' };
+      }
       return { tool, rect, plan: plan.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'prefab') {
@@ -3574,16 +3606,20 @@ export class World {
       // furniture of the house standing in the footprint (its feet), not only anchored inside it
       const px: A.Rect = [rect.x * TILE, rect.y * TILE, rect.w * TILE, rect.h * TILE];
       if (c.ok && this.decorFeet().some((f) => overlap(f, px))) c = { ok: false, reason: 'has_decor' };
-      const doors = rules
-        .defaultPrefabDoors(this.layout, p, rect.x, rect.y)
-        .map((d) => ({ ...d, x: d.x - rect.x, y: d.y - rect.y }));
+      const placed = rules.defaultPrefabDoors(this.layout, p, rect.x, rect.y);
+      const after = () =>
+        rules.plusBuilt(this.layout, { rooms: [rect], walls: prefabWalls(p, rect.x, rect.y), doors: placed });
+      if (c.ok && this.intoOwned(placed, after)) c = { ok: false, reason: 'room_owned' };
+      const doors = placed.map((d) => ({ ...d, x: d.x - rect.x, y: d.y - rect.y }));
       return { tool, rect, doors, prefab: p.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'land') return this.paintGhost(pinned) ?? { tool, rect, ok: false, reason: 'bad_size', pinned };
-    const c =
+    let c: Check =
       tool === 'room'
         ? rules.checkRoom(this.layout, rect, this.anchors())
         : rules.checkCorridor(this.layout, rect, this.anchors());
+    const built = tool === 'room' ? { rooms: [rect] } : { corridors: [rect] };
+    if (c.ok && this.intoOwned([], () => rules.plusBuilt(this.layout, built))) c = { ok: false, reason: 'room_owned' };
     return { tool, rect, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
   }
 
@@ -3765,9 +3801,9 @@ export class World {
       if (tool === 'prefab' && w && this.prefabPick.value && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
         this.setGhost(this.makeGhost('prefab', this.prefabRectAt(this.tileAt(w.x, w.y)), false));
       else if (tool === 'door' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned) {
-        // only walls are worth showing while hovering
+        // only walls are worth showing while hovering (a wall of somebody's room shows red, with why)
         const g = this.doorGhost(w.x, w.y, false);
-        this.setGhost(g.ok ? g : null);
+        this.setGhost(g.ok || g.reason === 'room_owned' ? g : null);
       }
       return;
     }

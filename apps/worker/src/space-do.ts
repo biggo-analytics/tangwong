@@ -101,6 +101,7 @@ import {
   deskTopWidth,
   dndActive,
   dndClamp,
+  doorsIntoOwned,
   type Emote,
   emptyMusic,
   eraseLife,
@@ -239,6 +240,7 @@ import {
   type OpenRoom,
   officeChairFace,
   onDeskTop,
+  opensIntoOwned,
   overlaps,
   PASS_MS,
   PEN_STAY_POINTS,
@@ -259,6 +261,7 @@ import {
   planById,
   planFuse,
   planRoom,
+  plusBuilt,
   prefabById,
   prefabPieces,
   prefabPiecesFor,
@@ -281,6 +284,7 @@ import {
   recordJournal,
   ridersOf,
   roleOfMention,
+  roomChanged,
   roomHolding,
   roomZone,
   type SavedItem,
@@ -5081,8 +5085,12 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Would one of these new doors cut into a room that belongs to somebody else, whom this person may not overrule? */
   private doorsIntoOwned(layout: Layout, doors: readonly TileRect[], uid: string): boolean {
-    if (this.overridesRooms(uid)) return false;
-    return layout.rooms.some((q) => q.owner && q.owner !== uid && doors.some((d) => overlaps(d, q)));
+    return !this.overridesRooms(uid) && doorsIntoOwned(layout, doors, uid);
+  }
+
+  /** The same for every doorway the step would open, a corridor's included. */
+  private opensOwned(before: Layout, after: Layout, uid: string): boolean {
+    return !this.overridesRooms(uid) && opensIntoOwned(before, after, uid);
   }
 
   /** The owner of the owned room whose footprint holds this furniture foot (map px), if any. */
@@ -5613,7 +5621,10 @@ export class SpaceDO extends DurableObject<Env> {
         const p = prefabById(m.prefab)!;
         const rect = prefabRect(p, m.x, m.y);
         const doors = defaultPrefabDoors(withoutOrphanDoors(layout), p, m.x, m.y);
-        if (this.doorsIntoOwned(layout, doors, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
+        const before = withoutOrphanDoors(layout);
+        const after = plusBuilt(before, { rooms: [rect], walls: prefabWalls(p, m.x, m.y), doors });
+        if (this.doorsIntoOwned(layout, doors, me.uid) || this.opensOwned(before, after, me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         const placed: number[] = [];
         let roomId = 0;
         // the room, its walls and doors and every piece of furniture, or nothing
@@ -5683,8 +5694,16 @@ export class SpaceDO extends DurableObject<Env> {
         const plan = base && this.mapVer() === 'v3' ? shiftPlan(base, m.dx, m.dy) : base;
         const c = checkPlan(layout, this.anchors(), m, MAX_DECOR);
         if (!c.ok || !plan) return this.layoutError(ws, c.ok ? 'bad_prefab' : c.reason);
-        const planDoors = plan.rooms.flatMap((pr) => planRoom(pr)!.doors);
-        if (this.doorsIntoOwned(layout, planDoors, me.uid))
+        const parts = plan.rooms.map((pr) => planRoom(pr)!);
+        const planDoors = parts.flatMap((q) => q.doors);
+        const clean = withoutOrphanDoors(layout);
+        const planned = plusBuilt(clean, {
+          rooms: parts.map((q) => q.rect),
+          corridors: plan.corridors,
+          walls: parts.flatMap((q) => q.walls),
+          doors: planDoors,
+        });
+        if (this.doorsIntoOwned(layout, planDoors, me.uid) || this.opensOwned(clean, planned, me.uid))
           return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         // all in one transaction, or nothing
         let first = 0;
@@ -5772,6 +5791,8 @@ export class SpaceDO extends DurableObject<Env> {
         const r = { x: m.x, y: m.y, w: m.w, h: m.h };
         const c = checkRoom(layout, r, this.anchors());
         if (!c.ok) return this.layoutError(ws, c.reason);
+        if (this.opensOwned(layout, plusBuilt(layout, { rooms: [r] }), me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         const row = this.sql
           .exec<{ id: number }>(
             'INSERT INTO rooms(name, x, y, w, h, floor, wall, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
@@ -5798,6 +5819,8 @@ export class SpaceDO extends DurableObject<Env> {
         const old = layout.rooms.find((q) => q.id === m.id);
         const c = checkRoomEdit(layout, m.id, m, this.anchors());
         if (!c.ok || !old) return this.layoutError(ws, c.ok ? 'missing' : c.reason);
+        if (this.opensOwned(layout, roomChanged(layout, m.id, m, false), me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         this.sql.exec(
           'UPDATE rooms SET x = ?, y = ?, w = ?, h = ?, name = ?, floor = ?, wall = ? WHERE id = ?',
           m.x,
@@ -5818,6 +5841,9 @@ export class SpaceDO extends DurableObject<Env> {
         // the room and the furniture standing in it move together, in one step
         // (what stands on a wall line it shares with a neighbour stays with the neighbour)
         if (this.neighbourDoorOwned(layout, old, me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
+        const to = { x: m.x, y: m.y, w: old.w, h: old.h };
+        if (this.opensOwned(layout, roomChanged(layout, m.id, to, true), me.uid))
           return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         const lines = sharedRects(layout, old);
         const moved = this.decorIn(old, lines);
@@ -5887,7 +5913,18 @@ export class SpaceDO extends DurableObject<Env> {
         const fits = (at: Layout): Check => {
           const here = this.anchors();
           const c = checkRoom(at, row, here);
-          return c.ok && here.length + gone.length > MAX_DECOR ? { ok: false, reason: 'decor_limit' } : c;
+          if (!c.ok) return c;
+          // what comes back with the room may not open a room that has become somebody's meanwhile
+          const hidden = (table: 'walls' | 'doors') =>
+            this.sql
+              .exec<{ x: number; y: number; w: number; h: number }>(
+                `SELECT x, y, w, h FROM ${table} WHERE gone_with = ?`,
+                row.id,
+              )
+              .toArray();
+          const back = plusBuilt(at, { rooms: [row], walls: hidden('walls'), doors: hidden('doors') });
+          if (this.opensOwned(at, back, me.uid)) return { ok: false, reason: 'room_owned' };
+          return here.length + gone.length > MAX_DECOR ? { ok: false, reason: 'decor_limit' } : c;
         };
         const c = fits(layout);
         if (!c.ok) return this.layoutError(ws, c.reason);
@@ -5932,6 +5969,8 @@ export class SpaceDO extends DurableObject<Env> {
         const r = { x: m.x, y: m.y, w: m.w, h: m.h };
         const c = checkCorridor(layout, r, this.anchors());
         if (!c.ok) return this.layoutError(ws, c.reason);
+        if (this.opensOwned(layout, plusBuilt(layout, { corridors: [r] }), me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         this.sql.exec(
           'INSERT INTO corridors(x, y, w, h, floor, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
           r.x,
@@ -5947,6 +5986,9 @@ export class SpaceDO extends DurableObject<Env> {
       case 'door.toggle': {
         const r = toggleDoor(layout, m.x, m.y);
         if (!r.ok) return this.layoutError(ws, r.reason);
+        // a wall two rooms share is both of theirs, whichever of them the tapped tile counts as
+        if (this.doorsIntoOwned(layout, [r.rect], me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         if (r.action === 'remove') this.sql.exec('DELETE FROM doors WHERE id = ?', r.id);
         else
           this.sql.exec(
