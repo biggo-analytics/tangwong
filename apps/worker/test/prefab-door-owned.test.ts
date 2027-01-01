@@ -154,3 +154,13 @@ it('refuses a whole plan whose corridor would open somebody else’s room', asyn
   expect(await count(house, 'corridors')).toBe(0);
   await done(owner, { t: 'room.plan', plan: 'office-wing' }, 'prefab');
 });
+
+it('does not bring somebody else’s deleted room back for a builder: a corridor laid since would open it', async () => {
+  const { house, owner, praew, theirs } = await setup({ x: 4, y: 4 });
+  await done(owner, { t: 'room.del', id: theirs.id }, 'room.del');
+  await done(praew, { t: 'corridor.add', x: 11, y: 6, w: 6, h: 2 }, 'corridor');
+  praew.send({ t: 'room.undo', id: theirs.id });
+  expect(await praew.next('error')).toMatchObject({ code: 'layout_invalid', reason: 'room_owned' });
+  expect(await count(house, 'corridors')).toBe(1);
+  await done(owner, { t: 'room.undo', id: theirs.id }, 'room.undo');
+});

@@ -5899,10 +5899,17 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'room.undo': {
         const row = this.sql
-          .exec<RoomRow>('SELECT id, name, x, y, w, h, floor, wall, deleted_at FROM rooms WHERE id = ?', m.id)
+          .exec<RoomRow & { owner: string | null }>(
+            'SELECT id, name, x, y, w, h, floor, wall, deleted_at, owner FROM rooms WHERE id = ?',
+            m.id,
+          )
           .toArray()[0];
         if (!row || row.deleted_at === null) return this.layoutError(ws, 'missing');
         if (now - row.deleted_at > UNDO_MS) return this.layoutError(ws, 'expired');
+        // somebody's room comes back only for them and the house's staff: what was built beside its spot meanwhile may
+        // open it, and the layout no longer says it is theirs
+        if (row.owner && row.owner !== me.uid && !this.overridesRooms(me.uid))
+          return this.layoutError(ws, 'room_owned');
         const gone = this.sql
           .exec<{ id: number; item: string; tbl: string | null }>(
             'SELECT id, item, tbl FROM decor WHERE gone_with = ?',
