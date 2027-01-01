@@ -14,6 +14,7 @@ import {
   checkRoom,
   checkWall,
   type connectedPlots,
+  derive,
   doorwayProbe,
   faceOf,
   type Layout,
@@ -951,8 +952,8 @@ export interface PlacedPiece {
   turn: number;
   flip: boolean;
 }
-export const prefabPieces = (p: Prefab, x: number, y: number): PlacedPiece[] =>
-  p.pieces.map((q) => ({
+export const prefabPieces = (p: Prefab, x: number, y: number, pieces = p.pieces): PlacedPiece[] =>
+  pieces.map((q) => ({
     item: q.item,
     x: x * TILE + q.dx,
     y: y * TILE + q.dy,
@@ -1018,6 +1019,98 @@ function placeRoom(
   return { ok: true, next };
 }
 
+/** A corridor this many tiles straight out from a wall (or nearer) draws the room's door to that wall. */
+const DOOR_REACH = 4;
+
+/** Is the 2 × 2 of floor just inside this door (template tiles) clear of partitions and of what stands on the floor? */
+function laneClear(p: Prefab, d: TileRect): boolean {
+  const lane =
+    d.w === 2 ? { x: d.x, y: d.y === 0 ? 2 : p.h - 3, w: 2, h: 2 } : { x: d.x === 0 ? 1 : p.w - 3, y: d.y, w: 2, h: 2 };
+  if (p.walls.some((w) => overlaps(w, lane))) return false;
+  return !p.pieces.some(
+    (q) =>
+      q.kind === 'stand' &&
+      !q.on &&
+      q.dx < (lane.x + lane.w) * TILE &&
+      q.dx + q.w > lane.x * TILE &&
+      q.dy - Math.min(q.h, TILE) < (lane.y + lane.h) * TILE &&
+      q.dy > lane.y * TILE,
+  );
+}
+
+type Side = 'n' | 's' | 'w' | 'e';
+/** The door a template offers on one wall: the one it was drawn with, else the clear spot nearest the middle. */
+function doorOn(p: Prefab, side: Side): TileRect | undefined {
+  const drawn = p.doors.find((d) =>
+    side === 'n' ? d.y === 0 : side === 's' ? d.y === p.h - 1 : side === 'w' ? d.x === 0 : d.x === p.w - 1,
+  );
+  if (drawn) return drawn;
+  const across = side === 'n' || side === 's';
+  const first = across ? 1 : 2;
+  const last = (across ? p.w : p.h) - 3;
+  const middle = (first + last) / 2;
+  return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i)
+    .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle) || a - b)
+    .map((at) =>
+      across
+        ? { x: at, y: side === 'n' ? 0 : p.h - 1, w: 2, h: side === 'n' ? 2 : 1 }
+        : { x: side === 'w' ? 0 : p.w - 1, y: at, w: 1, h: 2 },
+    )
+    .find((d) => laneClear(p, d));
+}
+
+/**
+ * The door a ready-made room placed by itself comes with (a template's other doors only make sense inside its whole
+ * plan): on the wall that faces the nearest corridor, else on the front (bottom) wall, else on the back wall when the
+ * furniture leaves no way in at the front. None when a corridor already opens a doorway. In map tiles.
+ */
+export function defaultPrefabDoors(
+  layout: Layout,
+  p: Prefab,
+  x: number,
+  y: number,
+  rules: Pick<typeof placement, 'doorwayProbe'> = placement,
+): TileRect[] {
+  const rect = prefabRect(p, x, y);
+  const room: Room = { id: PENDING, name: p.name, ...rect, floor: p.floor, wall: p.wall };
+  if (derive({ ...layout, rooms: [room], walls: [], doors: [] }).doors.length) return [];
+  const next: Layout = {
+    ...layout,
+    rooms: [...layout.rooms, room],
+    walls: [...(layout.walls ?? []), ...prefabWalls(p, x, y).map((w, i) => ({ id: PENDING + i, ...w }))],
+  };
+  const right = rect.x + rect.w;
+  const bottom = rect.y + rect.h;
+  const gap = (side: Side) =>
+    Math.min(
+      ...layout.corridors.map((c) => {
+        const across = side === 'n' || side === 's';
+        if (across ? c.x >= right || c.x + c.w <= x : c.y >= bottom || c.y + c.h <= y) return Infinity;
+        const g =
+          side === 'n' ? y - c.y - c.h : side === 's' ? c.y - bottom : side === 'w' ? x - c.x - c.w : c.x - right;
+        return g >= 0 && g <= DOOR_REACH ? g : Infinity;
+      }),
+      Infinity,
+    );
+  const sides: Side[] = ['s', 'n', 'w', 'e'];
+  const facing = sides.filter((s) => gap(s) < Infinity).sort((a, b) => gap(a) - gap(b));
+  const front = [doorOn(p, 's'), doorOn(p, 'n')].filter((d) => !!d);
+  const tries = [...facing.map((s) => doorOn(p, s)).filter((d) => !!d), ...front, ...p.doors];
+  const probe = rules.doorwayProbe(next, x, y);
+  const fits = (d: TileRect) => {
+    const r = toggleDoor(next, d.x, d.y, () => probe);
+    return r.ok && same(r.rect, d);
+  };
+  const all = tries.map((d) => shift(d, x, y));
+  return [all.find(fits) ?? all[0]!];
+}
+
+/** The template's pieces for these doors (map tiles): a picture or window where the back wall has its door is left out. */
+export function prefabPiecesFor(p: Prefab, doors: readonly TileRect[], x: number, y: number): PrefabPiece[] {
+  const back = doors.map((d) => shift(d, -x, -y)).filter((d) => d.y === 0);
+  return back.length ? p.pieces.filter((q) => !hungOverDoor(q, back)) : p.pieces;
+}
+
 /**
  * Can this template go here? The same rules as building by hand, all at once: the footprint is a room that fits
  * (size, land, no overlap, no furniture of the house in it), its walls and doors are allowed, and the house has room
@@ -1038,7 +1131,8 @@ export function checkPrefab(
     const c = rules.checkRoom(layout, prefabRect(p, op.x, op.y), decor);
     return c.ok ? { ok: false, reason: 'decor_limit' } : c;
   }
-  const r = placeRoom(layout, decor, p, op.x, op.y, prefabDoors(p, op.x, op.y), p.name, { n: 0 }, rules);
+  const doors = defaultPrefabDoors(layout, p, op.x, op.y, rules);
+  const r = placeRoom(layout, decor, p, op.x, op.y, doors, p.name, { n: 0 }, rules);
   return r.ok ? { ok: true } : r;
 }
 

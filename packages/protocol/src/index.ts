@@ -2352,6 +2352,7 @@ export interface ApiError {
   message?: string;
 }
 export * from './desk';
+export * from './door-aim';
 
 export interface MeetTarget {
   id: number;

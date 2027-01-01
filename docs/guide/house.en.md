@@ -153,7 +153,8 @@ The quickest way to a new room:
 
 1. Choose **เพิ่มที่ดิน** (add land), press **ทาที่ดิน** (paint), pick a brush of 1, 2 or 3 tiles and drag from the edge of the
    land you have. Press **ยืนยัน** (confirm) once, when you have painted enough.
-2. Choose **ห้องพร้อมใช้** (ready-made rooms) and pick a room. It comes with walls, a floor and furniture.
+2. Choose **ห้องพร้อมใช้** (ready-made rooms) and pick a room. It comes with walls, a floor and furniture, and one door
+   that faces a nearby corridor. Without one the door is on the bottom wall (on another wall when furniture blocks it).
 3. Point or tap on the land. A green frame fits. A red frame gives the reason why it does not. Press **ยืนยัน**.
 4. Drag a **ทางเดิน** (corridor) from one room to another. Where it meets a wall, a door opens by itself.
 5. Press **เสร็จ**. Everybody in the house sees the new room at once.
@@ -167,7 +168,7 @@ The quickest way to a new room:
 | **ปรับห้อง** (change a room)  | Drag an edge to resize, change the name, floor and wall                                 |
 | **ย้ายห้อง** (move a room)    | Drag the whole room with everything inside. Corridors stay where they are               |
 | **ทางเดิน** (corridor)       | Drag a straight line, 2 tiles wide                                                      |
-| **ประตู** (door)             | Tap a wall to open a gap of 2 tiles, tap it again to close it                           |
+| **ประตู** (door)             | Tap a wall to open a 2-tile gap where you point, tap it again to close it               |
 | **กำแพง** (wall)            | Divides a room, 2 to 24 tiles long. It blocks the way but not the sound                 |
 | **ลบ** (delete)             | Removes a room or a corridor, and brings a deleted room back for 24 hours               |
 

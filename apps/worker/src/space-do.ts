@@ -93,6 +93,7 @@ import {
   type DeskPiece,
   type DmMsg,
   type DmSummary,
+  defaultPrefabDoors,
   deskPlace,
   deskSurface,
   deskTable,
@@ -259,8 +260,8 @@ import {
   planFuse,
   planRoom,
   prefabById,
-  prefabDoors,
   prefabPieces,
+  prefabPiecesFor,
   prefabRect,
   prefabWalls,
   prepareSocialViews,
@@ -333,6 +334,7 @@ import {
   viewSocial,
   type WallSeg,
   wallsOfRoom,
+  withoutOrphanDoors,
   workZones,
 } from '@tangwong/protocol';
 import type { MeetPlan, MeetPlanError, MeetPlanInfo, MeetPlanRequest } from '@tangwong/protocol/meet-plan';
@@ -5604,6 +5606,7 @@ export class SpaceDO extends DurableObject<Env> {
         if (!c.ok) return this.layoutError(ws, c.reason);
         const p = prefabById(m.prefab)!;
         const rect = prefabRect(p, m.x, m.y);
+        const doors = defaultPrefabDoors(withoutOrphanDoors(layout), p, m.x, m.y);
         const placed: number[] = [];
         let roomId = 0;
         // the room, its walls and doors and every piece of furniture, or nothing
@@ -5636,7 +5639,7 @@ export class SpaceDO extends DurableObject<Env> {
               me.uid,
               now,
             );
-          for (const d of prefabDoors(p, m.x, m.y))
+          for (const d of doors)
             this.sql.exec(
               'INSERT INTO doors(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?)',
               d.x,
@@ -5646,7 +5649,7 @@ export class SpaceDO extends DurableObject<Env> {
               me.uid,
               now,
             );
-          for (const q of prefabPieces(p, m.x, m.y))
+          for (const q of prefabPieces(p, m.x, m.y, prefabPiecesFor(p, doors, m.x, m.y)))
             placed.push(
               this.sql
                 .exec<{ id: number }>(
