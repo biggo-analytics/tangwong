@@ -11,7 +11,8 @@ export const LAYERS = [
   { id: 'room', name: 'ห้องประชุม', icon: 'meet' },
   { id: 'event', name: 'นัดวง', icon: 'cards' },
   { id: 'task', name: 'งานครบกำหนด', icon: 'check' },
-  { id: 'plan', name: 'โครงการและสปรินต์', icon: 'kanban' },
+  { id: 'trello', name: 'การ์ด Trello', icon: 'kanban' },
+  { id: 'plan', name: 'โครงการและสปรินต์', icon: 'target' },
   { id: 'leave', name: 'ลางาน', icon: 'coffee' },
   { id: 'holiday', name: 'วันหยุด', icon: 'sun' },
 ] as const;
@@ -28,9 +29,14 @@ const KINDS: Record<CalKind, [layer: Layer, name: string]> = {
   sprint: ['plan', 'สปรินต์'],
   leave: ['leave', 'ลางาน'],
   holiday: ['holiday', 'วันหยุด'],
+  trello: ['trello', 'การ์ด Trello'],
+  team: ['meet', 'นัดของทีม'],
+  job: ['task', 'งานของทีม'],
 };
 export const layerOf = (e: Pick<CalEntry, 'k'>): Layer => KINDS[e.k][0];
-export const kindName = (e: Pick<CalEntry, 'k'>): string => KINDS[e.k][1];
+/** What a team publishes stands on a page or channel of theirs; their appointments do not. */
+export const kindName = (e: Pick<CalEntry, 'k' | 'list'>): string =>
+  e.k === 'team' && e.list ? 'แผนเนื้อหา' : KINDS[e.k][1];
 export const iconOf = (e: Pick<CalEntry, 'k'>): string => LAYERS.find((l) => l.id === layerOf(e))!.icon;
 
 /** The names of the views, and what each looks like on a narrow page: a week has no room there. */
@@ -59,7 +65,7 @@ export function setLook(change: Partial<Look>) {
   storeSet(KEY, look.value);
 }
 export const shows = (e: CalEntry, { off, mine }: Look): boolean =>
-  !off.includes(layerOf(e)) && (!mine || !!e.mine || e.my === 'ask' || e.k === 'holiday' || e.k === 'day');
+  !off.includes(layerOf(e)) && (!mine || !!e.mine || asksMe(e) || e.k === 'holiday' || e.k === 'day');
 
 /** Days in the list at once. */
 const LIST_DAYS = 42;
@@ -91,7 +97,18 @@ export const endOf = (e: Pick<CalEntry, 'day' | 'days' | 't1'>): string =>
   e.t1 === undefined && e.days ? calPlus(e.day, e.days - 1) : e.day;
 export const touches = (e: CalEntry, day: string): boolean => e.day <= day && endOf(e) >= day;
 /** Tasks are due at a time, they do not take any. */
-export const isDue = (e: Pick<CalEntry, 'k'>): boolean => e.k === 'card' || e.k === 'check';
+export const isDue = (e: Pick<CalEntry, 'k'>): boolean => ['card', 'check', 'trello', 'job'].includes(e.k);
+/** Something waits for me: an invitation, leave that I may agree to, or my own that was sent back to be changed. */
+export const asksMe = (e: CalEntry): boolean => e.my === 'ask' || (!!e.wait && (!e.mine || e.wait === 'back'));
+/** What is still open about an entry, and who has the next word. */
+export const openOf = (e: CalEntry): string =>
+  e.my === 'ask' ? 'รอคุณตอบ' : !e.wait ? '' : !e.mine ? 'รอคุณอนุมัติ' : e.wait === 'back' ? 'รอคุณแก้ไข' : 'รออนุมัติ';
+/** Whether two entries share any time. What is due takes its whole day here. */
+export function meets(a: CalEntry, b: CalEntry): boolean {
+  if (a.t1 === undefined || b.t1 === undefined || isDue(a) || isDue(b)) return a.day <= endOf(b) && b.day <= endOf(a);
+  const from = (e: CalEntry) => (Date.parse(e.day) - Date.parse(a.day)) / 60_000 + e.t1!;
+  return from(a) < from(b) + (b.mins ?? 0) && from(b) < from(a) + (a.mins ?? 0);
+}
 /** When it is, in full; for a task, until when. */
 export const whenOf = (e: CalEntry): string =>
   isDue(e)
@@ -108,5 +125,6 @@ export function labelOf(e: CalEntry): string {
       : e.day === endOf(e)
         ? longDay(e.day)
         : `${longDay(e.day)} ถึง ${longDay(endOf(e))}`;
-  return [e.title, when, kindName(e), e.board, e.done && 'เสร็จแล้ว', e.my && ANSWER[e.my]].filter(Boolean).join(', ');
+  const open = e.my ? ANSWER[e.my] : openOf(e);
+  return [e.title, when, kindName(e), e.board, e.list, e.done && 'เสร็จแล้ว', open].filter(Boolean).join(', ');
 }

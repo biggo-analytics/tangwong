@@ -1,4 +1,5 @@
 import type { CalAction, CalAnswer, CalDraft, CalEntry, CalItem, CalNo, CalScope, CalView } from '@tangwong/protocol';
+import { CAL_ALSO } from '@tangwong/protocol/calendar';
 import { calDay, calPlus, calWeekday } from '@tangwong/protocol/calendar-words';
 import { daysBetween } from '@tangwong/protocol/task-logic';
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
@@ -30,7 +31,7 @@ export function useView(house: HouseSession, from: string, to: string) {
     if (!online) return;
     let live = true;
     const load = async () => {
-      const answer = await house.ask<'cal'>({ t: 'cal', action: { op: 'view', from, to } });
+      const answer = await house.ask<'cal'>({ t: 'cal', action: { op: 'view', from, to, also: [...CAL_ALSO] } });
       if (!live) return;
       if (answer?.is === 'view') {
         // the newest is last, and the oldest makes room

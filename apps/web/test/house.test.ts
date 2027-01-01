@@ -271,6 +271,12 @@ describe('HouseSession', () => {
     expect(h.unseen.value).toBe(before + 1);
     ws.receive({ v: 1, t: 'cal.moved' });
     expect(h.calMoved.value).toBe(1);
+    // who is on leave comes by itself: every list of it is the whole of it (ADR 0058)
+    const days = [{ day: '2027-01-04', away: [{ uid: 'mod' }] }];
+    ws.receive({ v: 1, t: 'cal.off', days });
+    expect(h.offDays.value).toEqual(days);
+    ws.receive({ v: 1, t: 'cal.off', days: [] });
+    expect(h.offDays.value).toEqual([]);
     // the answers may come in another order than the questions
     const first = h.ask<'cal'>({ t: 'cal', action: { op: 'open', id: 7 } });
     const second = h.ask<'cal'>({ t: 'cal', action: { op: 'open', id: 8 } });

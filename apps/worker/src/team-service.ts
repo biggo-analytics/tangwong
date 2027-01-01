@@ -22,6 +22,7 @@ import {
   remember,
   reserveSource,
   resolveSource,
+  SOURCE_MS,
   saveProject,
   sources,
 } from './team-store';
@@ -274,10 +275,19 @@ export async function teamRequest(
 }
 
 type Reader = 'github' | 'trello';
-function scheduleRead(sql: SqlStorage, zone: string, provider: Reader, route: string, now: number, delay: number) {
-  const token = reserveSource(sql, zone, provider, route, now + delay);
+/** Without a delay whoever asks reads it at once, and not the alarm. */
+function scheduleRead(
+  sql: SqlStorage,
+  zone: string,
+  provider: Reader,
+  route: string,
+  now: number,
+  delay: number | null,
+): string {
+  const token = reserveSource(sql, zone, provider, route, delay === null ? null : now + delay);
   sql.exec("DELETE FROM team_receipts WHERE zone=? AND provider=? AND event LIKE 'refresh:%'", zone, provider);
   remember(sql, zone, provider, `refresh:${token}`, now);
+  return token;
 }
 /** Only authenticated deliveries reach this function. A burst shares one scheduled refresh. */
 /** True when this delivery was new (a redelivery of the same body is not). */
@@ -294,10 +304,50 @@ export function invalidateTeam(host: TeamHost, zone: string, provider: Reader, i
   return inserted;
 }
 
-export async function refreshSource(
-  host: TeamHost,
-  row: { zone: string; provider: Reader; route: string; token: string },
-) {
+type SourceRow = { zone: string; provider: Reader; route: string; token: string };
+/** A board that could not be read is left alone for this long before the calendar tries again. */
+const RETRY_MS = 5 * 60_000;
+/** A read that began within this time may still be on its way: a second one would throw its answer away. */
+const READING_MS = 10_000;
+/**
+ * Of these rooms the Trello boards that were last read longer ago than `age`, each claimed for one read by whoever asks
+ * (ADR 0058). Left out are those that are being read, and those that were tried a moment ago.
+ */
+export function oldBoards(host: TeamHost, zones: readonly string[], age: number, now = Date.now()): SourceRow[] {
+  const { sql } = host;
+  return zones.flatMap((zone): SourceRow[] => {
+    const scope = host.scope(zone);
+    if (!scope || !teamCapabilities(scope.secret, scope.house, zone).providers.includes('trello')) return [];
+    const { route } = scope;
+    const last = sql
+      .exec<{ route: string; expiry: number | null; next: number | null }>(
+        "SELECT route, expiry, next FROM team_sources WHERE zone = ? AND provider = 'trello'",
+        zone,
+      )
+      .toArray()[0];
+    if (last?.route === route && (last.next || (last.expiry ?? 0) - SOURCE_MS > now - age)) return [];
+    const busy = sql.exec(
+      "SELECT 1 FROM team_receipts WHERE zone = ? AND provider = 'trello' AND at > ? LIMIT 1",
+      zone,
+      now - READING_MS,
+    );
+    if (busy.toArray().length) return [];
+    // with the route in it: a board that was connected a moment ago is not held up by the one before it
+    const event = `cal:${route}`;
+    return host.transaction(() => {
+      sql.exec(
+        "DELETE FROM team_receipts WHERE zone = ? AND provider = 'trello' AND event LIKE 'cal:%' AND (at <= ? OR event <> ?)",
+        zone,
+        now - RETRY_MS,
+        event,
+      );
+      if (!remember(sql, zone, 'trello', event, now)) return [];
+      return [{ zone, provider: 'trello', route, token: scheduleRead(sql, zone, 'trello', route, now, null) }];
+    });
+  });
+}
+
+export async function refreshSource(host: TeamHost, row: SourceRow) {
   const { zone, provider, route, token } = row;
   const scope = host.scope(zone);
   if (!scope || scope.route !== route) return;

@@ -54,6 +54,8 @@ export function CalendarForm(p: {
   /** Open with the search for a time. */
   find?: boolean;
   now: string;
+  /** Ask for leave at this time in place of an appointment, in a house that uses the form. */
+  onLeave?: ((at: Spot) => void) | undefined;
   onClose: () => void;
   onDone: (day?: string) => void;
 }) {
@@ -144,6 +146,15 @@ export function CalendarForm(p: {
             >
               วันสำคัญ
             </button>
+            {p.onLeave && !p.find && (
+              <button
+                type="button"
+                onClick={() => p.onLeave?.({ day: d.day, ...(timed && { t1, mins }) })}
+                aria-haspopup="dialog"
+              >
+                ขอลา
+              </button>
+            )}
           </fieldset>
         )}
         <input

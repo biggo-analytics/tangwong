@@ -365,6 +365,7 @@ import { officeFrames, voteIndex } from './activity-rust';
 import { attachmentPage } from './attachment-page';
 import { endsLogin, sign } from './auth';
 import { BANGKOK, nextDaily } from './bangkok';
+import { openTo, type TeamScope, teamRooms, trelloRooms } from './calendar-team';
 import { eventDates, linePayload, nextLineCount } from './events-rust';
 import { fcmOn, sendFcm } from './fcm';
 import { furnitureLinks, restoreSpots } from './furniture-rust';
@@ -512,6 +513,7 @@ import { type TeamRoute, teamStamps } from './team-integrations';
 import { executiveOverview, projectOverview } from './team-overview';
 import {
   invalidateTeam,
+  oldBoards,
   refreshSource,
   shareSlots,
   stageShortcut,
@@ -970,6 +972,9 @@ const REMIND_BEFORE_MS = 30 * 60_000;
 const STANDUP_LOOK_MS = 60 * 86_400_000;
 /** Counted pushes older than this are dropped, and so are batch rows untouched for a day. */
 const PUSH_OUT_STALE_MS = 10 * 60_000;
+/** A Trello board is read again for the calendar when it was last read longer ago than this; for a feed it may be older. */
+const BOARD_AGE_MS = 5 * 60_000;
+const FEED_BOARD_AGE_MS = 3_600_000;
 const PUSH_BATCH_KEEP_MS = 86_400_000;
 /** How long a push service keeps trying to deliver: a message is old news after half a day. */
 const PUSH_TTL_CHAT_S = 12 * 3600;
@@ -1268,10 +1273,40 @@ export class SpaceDO extends DurableObject<Env> {
           .toArray()
           .map(readEvent),
       days: () => this.leave().workDays(),
-      leave: (from, to, viewer) => this.leave().approved(from, to, viewer),
+      leave: (from, to, viewer, only) => this.leave().approved(from, to, viewer, only),
+      asked: (from, to, uid) => this.leave().asked(from, to, uid),
+      teams: () => this.teamScope(),
+      boards: (uid) => this.ctx.waitUntil(this.readBoards([uid], BOARD_AGE_MS)),
       feed: (secret) => `${this.env.FEED_ORIGIN ?? ''}/api/cal/${this.house()?.id ?? ''}/${secret}.ics`,
     });
     return this.houseCalendar;
+  }
+
+  /** What the calendar has to know about the team rooms (ADR 0058). */
+  private teamScope(): TeamScope {
+    return {
+      owner: this.house()?.owner ?? '',
+      builtIn: this.mapVer() === 'v1',
+      stamp: (zone) => this.roomStamps?.get(zone),
+    };
+  }
+
+  /**
+   * The Trello boards of the rooms that these people may open, read again when the house has nothing newer than `age`.
+   * A board on a room's own connection has nobody else to tell the house of a change.
+   */
+  private async readBoards(uids: readonly string[], age: number): Promise<void> {
+    const scope = this.teamScope();
+    const rooms = trelloRooms(teamRooms(this.sql, scope, Date.now()));
+    const zones = rooms.filter((room) => uids.some((uid) => openTo([room], uid, scope).length));
+    if (!zones.length) return;
+    const host = await this.teamHost();
+    const old = oldBoards(
+      host,
+      zones.map((room) => room.zone),
+      age,
+    );
+    await Promise.allSettled(old.map((row) => refreshSource(host, row)));
   }
 
   /** The meeting rooms that people can walk into. The built-in one is only on the first map. */
@@ -1298,8 +1333,12 @@ export class SpaceDO extends DurableObject<Env> {
   /** The file for other calendar programs, for whoever knows a member's secret address (RPC from the Worker). */
   async calendarFeed(secret: string, site: string): Promise<string | null> {
     const house = this.house();
+    const uid = this.calendar().feedOf(secret);
+    if (!house || !uid) return null;
+    // such a program comes by a few times a day, and nobody may have opened the calendar here since
+    await this.readBoards([uid], FEED_BOARD_AGE_MS);
     // links lead to the address that people are signed in at, whichever one the program reads
-    return house ? this.calendar().feed(secret, this.kv('origin') ?? site, house) : null;
+    return this.calendar().feed(secret, this.kv('origin') ?? site, house);
   }
 
   /** One appointment as a file (RPC from the Worker). */
@@ -7513,6 +7552,9 @@ export class SpaceDO extends DurableObject<Env> {
     }
     this.plans().tick(now);
     this.leave().tick();
+    // the list of the day has the cards of Trello in it
+    const early = this.calendar().morningFor(now);
+    if (early.length) await this.readBoards(early, BOARD_AGE_MS);
     this.calendar().tick();
     await this.mail().flush();
     this.tasks().sweepFiles();
@@ -7689,6 +7731,8 @@ export class SpaceDO extends DurableObject<Env> {
 
   // ---------- project rooms (authenticated Worker RPC only) ----------
   private roomRoutes?: Promise<{ routes: TeamRoute[]; stamps: ReadonlyMap<string, string> }>;
+  /** The stamps of the same, for whoever cannot wait for them: known from the first `teamHost` on. */
+  private roomStamps?: ReadonlyMap<string, string>;
   /** Null is reserved for the authenticated operator endpoints. Never trust a uid in a body. */
   async managePlan(uid: string | null, bytes: number, command?: SubscriptionRequest | PlanDecision) {
     const house = this.house();
@@ -7737,6 +7781,9 @@ export class SpaceDO extends DurableObject<Env> {
     const allowed = new Set(people);
     for (const { ws, p } of this.peers())
       if (allowed.has(p.uid)) this.send(ws, { v: 1, t: 'team.changed', zone, revision });
+    // the calendar shows what the rooms have with a date, and who is on leave there
+    this.calendarMoved();
+    this.calendar().offChanged();
   }
 
   private revokeTeamAccess(uid: string, erase: boolean, reason: 'left' | 'role' = 'left') {
@@ -7757,7 +7804,9 @@ export class SpaceDO extends DurableObject<Env> {
       routes,
       stamps: await teamStamps(routes, house),
     }));
-    const { routes: secret, stamps } = await this.roomRoutes;
+    const known = this.roomRoutes;
+    const { routes: secret, stamps } = await known;
+    if (this.roomRoutes === known) this.roomStamps = stamps;
     return {
       sql: this.sql,
       transaction: (run) => this.ctx.storage.transactionSync(run),
@@ -7802,6 +7851,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Forget cached routes and keep the webhook index in step with the rows. */
   private connectionsChanged() {
     this.roomRoutes = undefined;
+    this.roomStamps = undefined;
     const house = this.house()?.id;
     if (house) this.ctx.waitUntil(directory(this.env).teamBindings(house, githubBindings(this.sql)));
   }
@@ -11995,10 +12045,15 @@ export class SpaceDO extends DurableObject<Env> {
     }
     if (isLeaveMsg(m)) {
       this.leave().handle(ws, me.uid, m);
-      if (!LEAVE_READS.has(m.action.op)) this.calendarMoved();
-      return;
+      if (LEAVE_READS.has(m.action.op)) return;
+      this.calendarMoved();
+      return this.calendar().offChanged();
     }
-    if (m.t === 'cal') return this.calendar().handle(ws, me.uid, m);
+    if (m.t === 'cal') {
+      // whose cards a Trello board's are is only known with the connection of its room
+      if (m.action.op === 'view' && m.action.also?.includes('trello') && !this.roomStamps) await this.teamHost();
+      return this.calendar().handle(ws, me.uid, m);
+    }
     if (m.t === 'area.add' || m.t === 'area.edit' || m.t === 'area.del' || m.t === 'area.restore')
       return this.areaChange(ws, me, m, now);
     if (m.t === 'area.go') return this.areaGo(ws, me, m.id, now);

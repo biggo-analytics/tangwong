@@ -1,0 +1,55 @@
+/* Who is on leave today, beside a name and at the rooms, and the holiday of the day (ADR 0058). The colours are those of
+   the calendar. */
+.offm.offm {
+  display: inline-block;
+  flex: none;
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: #8a6d00;
+  color: #fff;
+  font: 600 11px / 18px var(--f-body);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.offm.day {
+  background: #d0353b;
+}
+.offl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 6px 0 2px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.offl:hover {
+  border-color: var(--accent);
+}
+.offl .pxi {
+  width: 18px;
+  height: 18px;
+  color: #8a6d00;
+}
+:root[data-mode="night"] .offl .pxi {
+  color: #d3b548;
+}
+.offl span:not(.ico) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.offl b {
+  font-size: 13.5px;
+}
+.offl small {
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

@@ -10,10 +10,9 @@ import { AccessLost, appJwt, installationToken } from './team-github';
 import { configured, type TeamRoute } from './team-integrations';
 import { record, type TeamHost, teamAccess } from './team-service';
 import { DROPPED, type DropReason } from './team-store';
-import { providerJson } from './upstream';
+import { providerJson, type Send } from './upstream';
 
 const PENDING_MS = 10 * 60_000;
-type Send = typeof providerJson;
 const sender = (env: Env): Send => (env.E2E_FAKE_TEAM ? fakeTeamProvider : providerJson);
 
 export function connectable(env: Env): TeamConnector[] {
@@ -81,7 +80,7 @@ export async function teamConfiguration(env: Env, sql: SqlStorage, house: string
     else {
       try {
         const token = await open(env, context(house, row.zone), row.token!);
-        own = { trello: { board: row.target, key: env.TEAM_TRELLO_KEY!, token } };
+        own = { trello: { board: row.target, key: env.TEAM_TRELLO_KEY!, token }, send: sender(env) };
       } catch {
         continue; // the key was rotated: the admin connects again
       }

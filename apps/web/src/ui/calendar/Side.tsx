@@ -3,8 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../common';
 import { dayNumber, firstOfMonth, longDay, monthGrid, monthTitle, WEEKDAYS_NARROW } from '../tasks/views/dates';
 import { type OnEntry, Row } from './Bits';
-import { keyOf, LAYERS, layerOf, look, setLook } from './look';
-import { type GridProps, isOff } from './Month';
+import { asksMe, keyOf, LAYERS, layerOf, look, setLook } from './look';
+import { type GridProps, offClass } from './Month';
 
 /** The most questions that stand here: the rest are in the calendar. */
 const ASKS_MAX = 4;
@@ -21,8 +21,8 @@ export function Side(
   useEffect(() => setMonth(p.day), [p.day]);
   const { off, mine } = look.value;
   const count = (id: string) => p.rows.filter((e: CalEntry) => layerOf(e) === id).length;
-  // something that repeats is one question, at the first time it comes
-  const waits = p.rows.filter((e) => e.my === 'ask' && e.day >= p.now);
+  // something that repeats is one question, at the first time it comes; leave can be asked for afterwards
+  const waits = p.rows.filter((e) => asksMe(e) && (e.wait || e.day >= p.now));
   const asks = waits.filter((e, i) => waits.findIndex((x) => x.k === e.k && x.id === e.id) === i);
   return (
     <div class="cal-side">
@@ -51,8 +51,9 @@ export function Side(
               <button
                 type="button"
                 key={d}
-                class={`${d === p.now ? 'today' : ''}${d.slice(0, 7) === month.slice(0, 7) ? '' : ' out'}${isOff(d, p) ? ' off' : ''}`}
-                aria-label={longDay(d, p.now)}
+                class={`${d === p.now ? 'today' : ''}${d.slice(0, 7) === month.slice(0, 7) ? '' : ' out'}${offClass(d, p)}`}
+                title={p.off.get(d)}
+                aria-label={[longDay(d, p.now), p.off.get(d)].filter(Boolean).join(', ')}
                 aria-pressed={d === p.day}
                 onClick={() => p.onDay(d)}
               >

@@ -6,6 +6,10 @@
   gap: 10px;
   padding: 10px 16px 14px;
   overflow: hidden;
+  --hol: #d0353b;
+}
+:root[data-mode="night"] .cal {
+  --hol: #ff7a7d;
 }
 .cal [data-l="meet"] {
   --c: #4a4fe0;
@@ -22,6 +26,9 @@
 .cal [data-l="task"] {
   --c: #2f7d32;
 }
+.cal [data-l="trello"] {
+  --c: #0a70b8;
+}
 .cal [data-l="plan"] {
   --c: #7a4bbf;
 }
@@ -29,7 +36,7 @@
   --c: #8a6d00;
 }
 .cal [data-l="holiday"] {
-  --c: #d0353b;
+  --c: var(--hol);
 }
 :root[data-mode="night"] .cal [data-l="meet"] {
   --c: #8f93ff;
@@ -46,15 +53,16 @@
 :root[data-mode="night"] .cal [data-l="task"] {
   --c: #5fcf78;
 }
+:root[data-mode="night"] .cal [data-l="trello"] {
+  --c: #58b7f5;
+}
 :root[data-mode="night"] .cal [data-l="plan"] {
   --c: #c08bea;
 }
 :root[data-mode="night"] .cal [data-l="leave"] {
   --c: #d3b548;
 }
-:root[data-mode="night"] .cal [data-l="holiday"] {
-  --c: #ff7a7d;
-}
+
 .cal button {
   color: inherit;
 }
@@ -353,6 +361,14 @@
 .cal-cell.off,
 .cal-col.off {
   background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+}
+/* a holiday: the whole day is tinted */
+.cal .hol {
+  background: color-mix(in srgb, var(--hol) 9%, transparent);
+}
+.cal .hol:not(.today, .out) .cal-num,
+.cal-minig .hol:not(.today, [aria-pressed="true"]) {
+  color: var(--hol);
 }
 .cal-cell:hover {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
@@ -715,6 +731,42 @@
 .cal-dayl .muted {
   margin: 4px 0 8px;
 }
+.cal-make {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+/* the holidays of a month by name, in one line that slides */
+.cal-hols {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  color: var(--hol);
+  font-size: 12.5px;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.cal-hols .pxi {
+  width: 14px;
+  height: 14px;
+}
+.cal-hols button {
+  flex: none;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--hol) 9%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+}
+.cal-hols button b {
+  color: var(--hol);
+}
+.cal-hols [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--hol);
+}
 
 /* ---- the side column ---- */
 .cal-side {
@@ -979,6 +1031,9 @@
 .cal-line > div > small {
   display: block;
 }
+.cal-line p {
+  margin: 0;
+}
 .cal-line .btn {
   margin-left: 8px;
 }
@@ -1182,7 +1237,4 @@
 .cal.narrow .cal-dayl {
   padding-top: 10px;
   border-top: 1px solid var(--line);
-}
-.cal-dayl > .btn {
-  margin-top: 8px;
 }

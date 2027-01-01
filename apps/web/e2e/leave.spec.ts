@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { TH_HOLIDAYS } from '@tangwong/protocol/holidays';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, goToDay, openCalendar, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -125,6 +125,95 @@ test('a request goes back for a change, is sent again, approved with a word and 
   await b.getByRole('button', { name: 'ยกเลิกวันลา' }).click();
   await b.getByRole('button', { name: 'กดอีกครั้งเพื่อยืนยัน' }).click();
   await expect(b.locator('.lvtop .lvpill')).toHaveText('ยกเลิกแล้ว');
+  expect(errors).toEqual([]);
+});
+
+/** Pick one line of a list in the leave window. */
+async function choose(p: Page, label: string, option: string | RegExp) {
+  await p.getByRole('button', { name: label, exact: true }).click();
+  await p.getByRole('option', { name: option }).click();
+}
+
+test('two hours of leave are asked for from the calendar, agreed to and shown there to both', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านลาเป็นชั่วโมง');
+  await turnOn(a);
+  await a.keyboard.press('Escape');
+
+  // a day of the member's calendar, and two hours of it
+  const day = monday();
+  const calB = await openCalendar(b);
+  await (await goToDay(calB, day)).click({ position: { x: 14, y: 14 } });
+  await calB.locator('.cal-daypop').getByRole('button', { name: 'ขอลา' }).click();
+  await expect(b.getByRole('button', { name: 'วันเริ่ม' })).toHaveText(new RegExp(`\\b${Number(day.slice(8))} `));
+  await choose(b, 'ช่วงเวลา', /ระบุเวลา/);
+  await choose(b, 'ตั้งแต่เวลา', '10:00');
+  await choose(b, 'ถึงเวลา', '12:00');
+  await expect(b.getByText(/นับเป็น 2 ชม\./)).toBeVisible();
+  await b.getByLabel('เหตุผล').fill('ไปธนาคาร');
+  await b.getByRole('button', { name: 'ส่งคำขอ' }).click();
+  await expect(b.locator('.toast', { hasText: 'ส่งคำขอแล้ว รอ' })).toBeVisible();
+  await b.keyboard.press('Escape');
+
+  // the owner finds the question in the same place, and goes from it to the request
+  const calA = await openCalendar(a);
+  await goToDay(calA, day);
+  await calA.locator('.cal-bar', { hasText: 'แพรว ขอลาพักร้อน' }).click();
+  await expect(a.locator('.cal-detail')).toContainText('รอคุณอนุมัติ');
+  await expect(a.locator('.cal-detail')).toContainText('10:00–12:00 น.');
+  await a.getByRole('button', { name: 'ตรวจใบลา' }).click();
+  await a.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
+  await expect(a.locator('.lvtop .lvpill')).toHaveText('อนุมัติแล้ว');
+  await a.keyboard.press('Escape');
+
+  // agreed: the same two hours for everybody, and what kind of leave it is only for the one who takes it
+  for (const [p, text] of [
+    [a, '10:00แพรว ลา'],
+    [b, '10:00แพรว ลาพักร้อน'],
+  ] as const) {
+    const cal = await openCalendar(p);
+    await goToDay(cal, day);
+    await expect(cal.locator('.cal-bar[data-l="leave"]')).toHaveText(text);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a holiday and leave of today stand over the rooms, at the meeting room and beside the person', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านหยุดวันนี้');
+  // a type that counts every day, so this holds on a Sunday and on a public holiday too
+  await openLeave(a);
+  await a.getByRole('tab', { name: 'กฎวันลา' }).click();
+  await a.getByRole('checkbox', { name: 'เปิดใช้ฟอร์มลาในบ้านนี้' }).check();
+  await a.getByRole('button', { name: 'ลาป่วย แก้รายละเอียด' }).click();
+  await a.getByRole('checkbox', { name: 'นับทุกวันรวมวันหยุด' }).check();
+  await a.getByRole('button', { name: 'บันทึกกฎวันลา' }).click();
+  await expect(a.locator('.toast', { hasText: 'บันทึกกฎวันลาแล้ว' })).toBeVisible();
+
+  await openLeave(b);
+  await choose(b, 'ประเภทการลา', /^ลาป่วย/);
+  await b.getByLabel('เหตุผล').fill('ไม่สบาย');
+  await b.getByRole('button', { name: 'แจ้งลา' }).click();
+  await expect(b.locator('.toast', { hasText: 'แจ้งลาแล้ว' })).toBeVisible();
+  await expect(a.locator('.pinfo', { hasText: 'แพรว' }).first().locator('.offm')).toHaveText('ลาวันนี้');
+
+  // the owner closes the house for today: one sign for both of them at once
+  await a.getByRole('button', { name: /วันหยุดบริษัท/ }).click();
+  await a.getByRole('button', { name: 'เพิ่มวันหยุด' }).click();
+  await a.getByLabel('ชื่อวันหยุด').fill('วันเกิดบริษัท');
+  await a.getByRole('button', { name: 'เพิ่ม', exact: true }).click();
+  await expect(a.locator('.toast', { hasText: 'เพิ่มวันหยุดแล้ว' })).toBeVisible();
+  for (const p of [a, b]) {
+    await p.keyboard.press('Escape');
+    await expect(p.locator('.offl')).toHaveText('วันนี้วันหยุดวันเกิดบริษัท');
+    await expect(p.locator('.prow-n', { hasText: 'ห้องประชุม' }).locator('.offm')).toHaveText('วันหยุด');
+  }
+  // the line leads to the day in the calendar
+  await b.locator('.offl').click();
+  await expect(b.locator('.cal-cell.today')).toHaveClass(/\bhol\b/);
+  await expect(b.locator('.cal-bar[data-l="holiday"]', { hasText: 'วันเกิดบริษัท' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

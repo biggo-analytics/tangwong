@@ -1,4 +1,13 @@
-import type { CalAction, CalAnswer, CalDraft, CalEntry, CalNotice, CalNoticeKind } from '@tangwong/protocol';
+import type {
+  CalAction,
+  CalAlso,
+  CalAnswer,
+  CalDraft,
+  CalEntry,
+  CalNotice,
+  CalNoticeKind,
+  CalOffDay,
+} from '@tangwong/protocol';
 import { api, connect, inviteAndJoin, newHouse, signup, sleep, waitFor } from './helpers';
 import { inside, type Peer } from './leave-kit';
 
@@ -38,9 +47,9 @@ export async function want<K extends CalAnswer['is']>(c: Peer, is: K, action: Ca
 }
 /** Put something into the calendar, and give its number. */
 export const make = async (c: Peer, draft: CalDraft) => (await want(c, 'done', { op: 'new', ...draft })).id;
-/** What this person sees on some days. */
-export const rows = async (c: Peer, from: string, to = from): Promise<CalEntry[]> =>
-  (await want(c, 'view', { op: 'view', from, to })).view.rows;
+/** What this person sees on some days. `also`: what their page can show beside the first kinds. */
+export const rows = async (c: Peer, from: string, to = from, also?: CalAlso[]): Promise<CalEntry[]> =>
+  (await want(c, 'view', { op: 'view', from, to, ...(also && { also }) })).view.rows;
 export const open = async (c: Peer, id: number, own?: string) =>
   (await want(c, 'item', { op: 'open', id, ...(own && { own }) })).item;
 
@@ -66,6 +75,14 @@ export async function bell(c: Peer): Promise<Notices> {
     return once(c, { op: 'me' });
   });
   return c.msgs.filter((m): m is Notices => m.t === 'cal.notices').at(-1)!;
+}
+
+/** What this person's page knows of the days off when it asks now. */
+export async function daysOff(c: Peer): Promise<CalOffDay[]> {
+  await bell(c);
+  const said = c.msgs.filter((m) => m.t === 'cal.off').at(-1)!;
+  c.msgs.splice(0, c.msgs.length, ...c.msgs.filter((m) => m.t !== 'cal.off'));
+  return said.days;
 }
 
 /** What the house does when its alarm goes off. */

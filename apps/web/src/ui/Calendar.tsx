@@ -80,13 +80,6 @@ export function Calendar(
   const [put, setPut] = useState<{ key: string; to: Spot } | null>(null);
   useEffect(() => setPut(null), [view]);
 
-  const all = useMemo(
-    () => (view?.rows ?? []).map((e) => (put?.key === keyOf(e) ? { ...e, ...put.to } : e)),
-    [view, put],
-  );
-  const rows = useMemo(() => all.filter((e) => shows(e, look.value)), [all, look.value]);
-  const off = useMemo(() => new Map(all.filter((e) => e.k === 'holiday').map((e) => [e.day, e.title])), [all]);
-  const week = view?.week ?? WEEK;
   const rooms = useMemo(
     () =>
       new Map([
@@ -95,6 +88,18 @@ export function Calendar(
       ]),
     [house.map.value, house.layout.value],
   );
+  const all = useMemo(
+    () =>
+      (view?.rows ?? []).map((e) => {
+        // what a team has says whose it is, like a card says its board
+        const room = e.board ? undefined : e.team && rooms.get(e.team);
+        return { ...e, ...(room && { board: room }), ...(put?.key === keyOf(e) && put.to) };
+      }),
+    [view, put, rooms],
+  );
+  const rows = useMemo(() => all.filter((e) => shows(e, look.value)), [all, look.value]);
+  const off = useMemo(() => new Map(all.filter((e) => e.k === 'holiday').map((e) => [e.day, e.title])), [all]);
+  const week = view?.week ?? WEEK;
 
   const mayMove = (e: CalEntry) => (e.k === 'meet' || e.k === 'day') && (e.uid === house.uid || house.can('board'));
   const onEntry: OnEntry = (e, at) => setSmall({ k: 'entry', e, at });
@@ -127,6 +132,7 @@ export function Calendar(
     setSmall(null);
     setBig({ k: 'form', scope: 'all', draft: { kind: 'meet', title: '', day: at.day, t1, mins: at.mins ?? 60 } });
   };
+  const leave = house.lvBadge.value.on ? (at: Spot) => p.openLeave(at) : undefined;
   const ask = (item: CalItem, title: string, then: (scope: CalScope) => void, danger?: boolean) => {
     setSmall(null);
     if (!item.rule) return then('all');
@@ -314,7 +320,7 @@ export function Calendar(
               {!view && !failed && <i class="cal-load" />}
               {kind === 'month' ? (
                 narrow ? (
-                  <Dots {...grid} list onAdd={add} />
+                  <Dots {...grid} list onAdd={add} onLeave={leave} />
                 ) : (
                   <Month {...grid} onOpenDay={(d, at) => setSmall({ k: 'day', day: d, at })} />
                 )
@@ -348,6 +354,7 @@ export function Calendar(
               e={small.e}
               at={small.at}
               sheet={narrow}
+              rows={all}
               members={p.members}
               rooms={rooms}
               go={p.go}
@@ -377,6 +384,12 @@ export function Calendar(
                 <button type="button" class="btn sm" onClick={() => show(small.day, 'day')}>
                   ดูทั้งวัน
                 </button>
+                {leave && (
+                  <button type="button" class="btn sm" onClick={() => leave({ day: small.day })}>
+                    <Icon name="coffee" />
+                    ขอลา
+                  </button>
+                )}
                 <button type="button" class="btn primary sm" onClick={() => add({ day: small.day })}>
                   <Icon name="plus" />
                   นัดใหม่
@@ -418,6 +431,7 @@ export function Calendar(
           scope={big.scope}
           find={big.find}
           now={now}
+          onLeave={leave}
           onClose={() => setBig(null)}
           onDone={(on) => {
             setBig(null);

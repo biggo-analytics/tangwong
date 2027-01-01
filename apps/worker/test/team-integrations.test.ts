@@ -148,7 +148,7 @@ it('marks bounded or partially visible snapshots, rejects mixed boards and overs
   mock()
     .mockResolvedValueOnce(Response.json(expanded))
     .mockResolvedValueOnce(Response.json({ ...snapshot, cards: [{ ...oneCard, idBoard: other }] }))
-    .mockResolvedValueOnce(Response.json({ ...snapshot, extra: 'x'.repeat(131072) }));
+    .mockResolvedValueOnce(Response.json({ ...snapshot, extra: 'x'.repeat(1024 * 1024) }));
   const value = await run({ op: 'trelloSync' });
   if (typeof value === 'string') throw new Error(value);
   expect(value.data?.trello?.limited).toBe(true);
@@ -158,6 +158,26 @@ it('marks bounded or partially visible snapshots, rejects mixed boards and overs
   expect(utf8.encode(JSON.stringify(value)).length).toBeLessThan(100 * 1024);
   expect(await run({ op: 'trelloSync' })).toContain('ไม่ตรง');
   expect(await run({ op: 'trelloSync' })).toContain('โหลดข้อมูลไม่สำเร็จ');
+});
+
+it('keeps the cards that are still due when a board is too big to show whole', async () => {
+  // every third card has a day, and every second one of those is ticked off
+  const cards = Array.from({ length: 150 }, (_, i) => ({
+    ...{ ...oneCard, id: i.toString(16).padStart(24, '0'), idMembers: [], name: `การ์ด ${i}` },
+    ...{ due: i % 3 ? null : at, dueComplete: i % 6 === 3 },
+  }));
+  // a board of this size is well over what the answers of the other services may have
+  mock().mockResolvedValueOnce(Response.json({ ...snapshot, cards, checklists: [], extra: 'x'.repeat(500_000) }));
+  const value = await run({ op: 'trelloSync' });
+  if (typeof value === 'string') throw new Error(value);
+  const shown = value.data!.trello!;
+  expect([shown.cards.length, shown.cardsLimited]).toEqual([100, true]);
+  expect(shown.cards.filter((c) => c.due && !c.done)).toHaveLength(25);
+  expect(shown.cards.filter((c) => c.due && c.done)).toHaveLength(25);
+  // in the order that they have on the board
+  const order = shown.cards.map((c) => Number.parseInt(c.id, 16));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(shown.cards.find((c) => c.title === 'การ์ด 147')).toMatchObject({ due: at, done: true });
 });
 
 it('checks board, card, list and item membership on every write, even without a cached snapshot', async () => {

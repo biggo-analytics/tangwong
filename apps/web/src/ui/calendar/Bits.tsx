@@ -1,14 +1,14 @@
 import type { CalEntry } from '@tangwong/protocol';
 import { calClock, calDay, calHours } from '@tangwong/protocol/calendar-words';
 import { Icon } from '../common';
-import { daysText, endOf, iconOf, isDue, kindName, labelOf, layerOf } from './look';
+import { daysText, endOf, iconOf, isDue, kindName, labelOf, layerOf, openOf } from './look';
 import { type Anchor, anchorOf } from './Pop';
 
 export type OnEntry = (e: CalEntry, at: Anchor) => void;
 
-/** How an entry stands: mine to answer, turned down, done, or somebody else's that is only "taken". */
+/** How an entry stands: mine to answer, turned down, not agreed to yet, done, or somebody else's that is only "taken". */
 export const stateOf = (e: CalEntry): string =>
-  [e.my && `my-${e.my}`, e.done && 'done', e.busy && 'busy'].filter(Boolean).join(' ');
+  [e.my && `my-${e.my}`, e.wait && 'my-ask', e.done && 'done', e.busy && 'busy'].filter(Boolean).join(' ');
 
 /** The sign before a title that says more than the colour does. */
 export function Sign({ e }: { e: CalEntry }) {
@@ -35,6 +35,7 @@ export function Row({ e, day, onOpen, dated }: { e: CalEntry; day: string; onOpe
       : [
           e.k !== 'leave' && e.k !== 'holiday' && kindName(e),
           e.board,
+          e.list,
           e.place,
           e.all ? 'ทั้งบ้าน' : e.who && e.who.length > 1 && `${e.who.length} คน`,
         ]),
@@ -57,7 +58,7 @@ export function Row({ e, day, onOpen, dated }: { e: CalEntry; day: string; onOpe
           </b>
           {sub.length > 0 && <small>{sub.join(' · ')}</small>}
         </span>
-        {e.my === 'ask' && !dated && <em>รอคุณตอบ</em>}
+        {!dated && openOf(e) && <em>{openOf(e)}</em>}
       </button>
     </li>
   );

@@ -125,6 +125,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     DrawGuessModal: 6,
     // the public news page with its daily summary (docs/updates.md): nobody in a house downloads it
     Updates: 8,
+    // who is on leave today and the holiday (ADR 0058): fetched while something is off in the coming days
+    OffDays: 2,
   };
   const lazySizes = new Map();
   const startup = read('startup.js').toString();
@@ -351,7 +353,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   // 737 KiB: the สีไหนเอ่ย table, loaded on demand, adds about 9 KiB (2027-01-01)
   // 740 KiB: the warning when furniture closes a way, loaded with decorating, adds about 3 KiB (2027-01-01)
   // 742 KiB: the builder's owned-room rule and door aim add about 1.4 KiB to the player client (2027-01-01)
-  assert.ok(total <= 742 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 743 KiB: leave and holidays at the rooms and beside people (ADR 0058) add about 0.7 KiB to the lists and the map (2027-01-01)
+  assert.ok(total <= 743 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);

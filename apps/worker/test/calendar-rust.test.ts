@@ -1,6 +1,19 @@
 import type { CalRule } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { calClash, calDates, calFree, calIcs, DAY_MINS, dateOf, dayNr, type Span } from '../src/calendar-rust';
+import {
+  calClash,
+  calDates,
+  calFree,
+  calIcs,
+  calMoments,
+  DAY_MINS,
+  dateOf,
+  dayNr,
+  type Moment,
+  msOf,
+  type Span,
+  thaiMinutes,
+} from '../src/calendar-rust';
 import { workDays } from '../src/leave-rust';
 
 /* The kernels have their own tests in rust/src/calendar. This is what the Worker hands over, and how it reads the answer. */
@@ -72,6 +85,67 @@ it('searches fewer days rather than leave somebody out', () => {
   expect(calFree({ ...search, busy: [[0, 0, 5 * DAY_MINS]] })).toEqual([]);
   // a search that makes no sense finds nothing
   expect(calFree({ ...search, mins: 0, busy: [] })).toEqual([]);
+});
+
+type Span2 = readonly [start: number, end?: number];
+/** The reference: where a moment is in Thai time, with the clock of the browser. */
+function momentsByHand(rows: readonly Span2[], from: string, to: string, limit: number) {
+  const day = (at: number) => new Date(at + 7 * 3_600_000).toISOString().slice(0, 10);
+  const minute = (at: number) => Math.floor(at / 60_000) * 60_000;
+  return rows
+    .map(([start, end = start], row) => ({ row, a: minute(start), b: Math.max(minute(start), minute(end)) }))
+    .map((r) => ({ ...r, first: day(r.a), last: day(Math.max(r.a, r.b - 60_000)) }))
+    .filter((r) => r.first <= to && r.last >= from)
+    .sort((x, y) => x.a - y.a || x.row - y.row)
+    .slice(0, limit)
+    .map(({ row, a, b, first, last }): { row: number; at: Moment } => {
+      const days = dayNr(last) - dayNr(first) + 1;
+      const whole = b - a >= 86_400_000;
+      return {
+        row,
+        at: whole
+          ? { day: first, ...(days > 1 && { days }) }
+          : { day: first, t1: (a - msOf(first, 0)) / 60_000, mins: (b - a) / 60_000 },
+      };
+    });
+}
+
+it('puts moments on their days in Thai time', () => {
+  // one in the morning in Bangkok is still the day before in UTC
+  const due = Date.parse('2027-01-04T18:00:00Z');
+  expect(calMoments(['card'], () => [due], '2027-01-05', '2027-01-05')).toEqual([
+    { row: 'card', at: { day: '2027-01-05', t1: 60, mins: 0 } },
+  ]);
+  expect(msOf('2027-01-05', 60)).toBe(due);
+  expect(dateOf(Math.floor(thaiMinutes(due) / DAY_MINS))).toBe('2027-01-05');
+  // numbers that look random and are the same on every run
+  let n = 31;
+  const roll = (sides: number) => {
+    n = (Math.imul(n, 1_103_515_245) + 12_345) >>> 0;
+    return (n >>> 16) % sides;
+  };
+  const start = msOf('2027-01-01', 0);
+  for (let i = 0; i < 400; i++) {
+    const rows = Array.from({ length: roll(12) }, (): Span2 => {
+      const at = start + roll(20 * 96) * 900_000 + roll(60_000);
+      // nothing, hours, days, and an end before the beginning
+      const length = [undefined, roll(40) * 900_000, roll(5) * 86_400_000, -roll(9) * 900_000][roll(4)];
+      return length === undefined ? [at] : [at, at + length];
+    });
+    const from = dateOf(dayNr('2027-01-01') + roll(18));
+    const to = dateOf(dayNr(from) + roll(8));
+    const limit = 1 + roll(12);
+    const places = rows.map((_, place) => place);
+    expect(
+      calMoments(places, (place) => rows[place]!, from, to, limit),
+      JSON.stringify({ rows, from, to, limit }),
+    ).toEqual(momentsByHand(rows, from, to, limit));
+  }
+  // what makes no sense is left out, and so is what is more than any room keeps
+  expect(calMoments([Number.NaN, due], (at) => [at], '2027-01-01', '2027-01-31')).toHaveLength(1);
+  const many = Array.from({ length: 5000 }, () => due);
+  expect(calMoments(many, (at) => [at], '2027-01-01', '2027-01-31')).toHaveLength(4096);
+  expect(calMoments([], () => [due], '2027-01-01', '2027-01-31')).toEqual([]);
 });
 
 it('writes the entries as other programs read them', () => {
