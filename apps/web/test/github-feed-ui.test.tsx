@@ -102,7 +102,7 @@ it('draws news of one repository as one block of two-line rows, and a tap shows 
   act(() => render(<ol>{<FeedGroup repo="o/r" items={items} />}</ol>, host));
   expect(host.querySelectorAll('.ghgh b')).toHaveLength(1);
   expect(host.querySelector('.ghgh b')?.textContent).toBe('r');
-  expect(host.textContent).toContain('2 ข่าว');
+  expect(host.textContent).toContain('2 อัปเดต');
   const rows = host.querySelectorAll<HTMLButtonElement>('.ghr');
   expect(rows).toHaveLength(2);
   expect(rows[0]!.textContent).toContain('merge แล้ว');

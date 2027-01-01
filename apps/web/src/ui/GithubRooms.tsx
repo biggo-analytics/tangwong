@@ -284,7 +284,7 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
   );
   return (
     <SettingGroup title="GitHub">
-      <p class="ghhelp">บ้านอ่านได้อย่างเดียว ใช้ดูข่าว PR, CI และ deploy ในห้องแชท</p>
+      <p class="ghhelp">บ้านอ่านได้อย่างเดียว ใช้ดูอัปเดต PR, CI และ deploy ในห้องแชท</p>
       {gh.repos.map((r) =>
         row(
           <>

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { closePeople, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
@@ -150,7 +150,7 @@ test('news from one repository come as one block of two-line rows, and a message
   await expect(blocks).toHaveCount(1);
   // the repository is named once, with how many news it holds; each news is a row of two lines
   await expect(blocks.first().locator('.ghgh')).toContainText('sample-repo');
-  await expect(blocks.first().locator('.ghgh')).toContainText('2 ข่าว');
+  await expect(blocks.first().locator('.ghgh')).toContainText('2 อัปเดต');
   const rows = blocks.first().locator('.ghr');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('merge แล้ว');
@@ -165,6 +165,17 @@ test('news from one repository come as one block of two-line rows, and a message
     'https://github.com/sample-org/sample-repo/pull/312',
   );
   await expect(blocks.first()).toContainText('6 ไฟล์ +84 −51');
+  // the buttons of an open row keep clear of the line under them and of the edge of the block
+  await rows.nth(1).click();
+  const gap = async (inner: Locator, outer: Locator, edge: 'top' | 'bottom') => {
+    const i = (await inner.boundingBox())!;
+    const o = (await outer.boundingBox())!;
+    return edge === 'bottom' ? o.y + o.height - (i.y + i.height) : o.y - (i.y + i.height);
+  };
+  const prLink = blocks.first().getByRole('link', { name: 'เปิด PR' });
+  const commitLink = blocks.first().getByRole('link', { name: 'ดู commit' });
+  expect(await gap(prLink, rows.nth(1), 'top')).toBeGreaterThanOrEqual(10);
+  expect(await gap(commitLink, blocks.first(), 'bottom')).toBeGreaterThanOrEqual(10);
 
   // somebody writes in between: the next news start a block of their own
   await chat.getByLabel('ข้อความ').fill('เดี๋ยวดูให้');
@@ -172,7 +183,7 @@ test('news from one repository come as one block of two-line rows, and a message
   await expect(chat).toContainText('เดี๋ยวดูให้');
   await post(2);
   await expect(blocks).toHaveCount(2);
-  await expect(blocks.nth(1).locator('.ghgh')).toContainText('1 ข่าว');
+  await expect(blocks.nth(1).locator('.ghgh')).toContainText('1 อัปเดต');
   await expect(blocks.nth(1).locator('.ghr')).toContainText('e2e (webkit)');
   await expect(blocks.nth(1).locator('.ghr')).toContainText('CI ล้ม');
   expect(errors).toEqual([]);

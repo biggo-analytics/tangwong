@@ -202,6 +202,8 @@ it('gives every card the whole name, the status word and the rest of the line, b
   // the title is not cut to a line: the screen does that, and a tap shows it all
   expect(merged).toMatchObject({ name: long, word: 'merge แล้ว', meta: 'PR #7 · demo', title: 'PR #7 merge แล้ว' });
   expect(merged.detail).toContain('2 ไฟล์');
+  // what a tap adds is only the size: the name and the person are already on the two lines
+  expect(merged.more).toBe('2 ไฟล์ +5 −1');
   const review = parseGithubEvent('pull_request_review', {
     repository,
     action: 'submitted',

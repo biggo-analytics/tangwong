@@ -264,8 +264,8 @@ every room that you can read. The magnifier in a room searches that room.
 A chat room can show the pull requests, CI runs and deploys of a repository as cards that update in place, if the operator
 set up GitHub. The owner of the house adds the repository in **สมาชิก → ตั้งค่าบ้าน → GitHub** (members, house
 settings). Then the people who look after a chat room choose in **ตั้งค่าห้องนี้** (settings of this room) what that room
-receives. News from one repository that arrive one after another form one block: the repository is named once in the header, then
-each news item is a row of two lines with an icon for its kind, a coloured dot (green done, red needs a look, purple
+receives. Updates from one repository that arrive one after another form one block: the repository is named once in the header, then
+each update is a row of two lines with an icon for its kind, a coloured dot (green done, red needs a look, purple
 running) and a word for its status. Tap a row to see the whole name and the buttons that open it. A message in between, another
 repository or a new day starts a new block. Everybody chooses for themselves whether to be notified about everything, only
 about failures, or not at all. The steps for the operator are in [Team integrations](../team-integrations.en.md).

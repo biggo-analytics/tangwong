@@ -54,6 +54,8 @@ export interface FeedCard {
   name?: string;
   word?: string;
   meta?: string;
+  /** What a tap adds that the two lines do not say (the size of a change). */
+  more?: string;
   /** Names of the failing checks. */
   lines?: string[];
   links: { label: string; url: string }[];
@@ -200,6 +202,7 @@ function parse(event: string, payload: unknown): FeedHit | null {
           name: clip(pr.title, 200),
           word: merged ? 'merge แล้ว' : action === 'closed' ? 'ปิดแล้ว' : 'เปิดใหม่',
           meta: [`PR #${n}`, login(pr.user?.login)].filter(Boolean).join(' · '),
+          ...(size ? { more: size.replace(/^ · /, '') } : {}),
           links: [{ label: 'เปิด PR', url: githubUrl(r.full_name, 'pull', String(n)) }],
         },
         branch: pr.base.ref,
@@ -408,6 +411,7 @@ export function mergeCard(old: FeedCard | undefined, next: FeedCard): FeedCard {
   // a check naming itself must not turn a card that already shows the whole run back into a bare one
   const keepDetail = !next.detail && old.detail ? { detail: old.detail } : {};
   const keepRow = {
+    ...(!next.more && old.more ? { more: old.more } : {}),
     ...(!next.name && old.name ? { name: old.name } : {}),
     ...(!next.meta && old.meta ? { meta: old.meta } : {}),
   };

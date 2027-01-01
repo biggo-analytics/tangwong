@@ -120,7 +120,7 @@ function FeedRow({ m, card }: { m: { at: number }; card: GithubCard }) {
       </button>
       {open && (
         <div class="ghmore">
-          {card.name && card.detail && <p>{card.detail}</p>}
+          {card.more && <p>{card.more}</p>}
           {!!card.lines?.length && (
             <ul>
               {card.lines.map((l) => (
@@ -158,7 +158,7 @@ export function FeedGroup({
       <div class="ghgh">
         <Svg d={REPO_ICON} />
         <b>{repo.split('/')[1] ?? repo}</b>
-        <span>GitHub · {items.length} ข่าว</span>
+        <span>GitHub · {items.length} อัปเดต</span>
       </div>
       {items.map((i) => (
         <FeedRow key={i.m.id} m={i.m} card={i.card} />

@@ -214,8 +214,9 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.chat li.ghgroup .ghmore,
 .ghmore {
-  padding: 0 12px 12px 55px;
+  padding: 2px 12px 16px 55px;
   font-size: 13px;
 }
 .ghmore p,
