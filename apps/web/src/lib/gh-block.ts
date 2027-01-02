@@ -7,6 +7,22 @@ interface Line {
 }
 
 /**
+ * Cards updated before the server kept their first time carry the time of the update while keeping their place, so the
+ * days went back and forth. Messages stand in the order they came: such a card came no later than any message after it.
+ * `moved` marks a card drawn with that borrowed time, and `was` is the time of its update.
+ */
+export function inOrder<T extends Line>(lines: readonly T[]): (T & { moved?: boolean; was?: number })[] {
+  const out: (T & { moved?: boolean; was?: number })[] = [...lines];
+  let bound = Number.POSITIVE_INFINITY;
+  for (let i = out.length - 1; i >= 0; i--) {
+    const l = out[i]!;
+    if (l.gh && l.at > bound) out[i] = { ...l, at: bound, moved: true, was: l.at };
+    else bound = Math.min(bound, l.at);
+  }
+  return out;
+}
+
+/**
  * GitHub news from one repository that follows the news before it in a chat room joins that block. A block ends when
  * somebody writes in between, when the repository changes, on a new day, and at the line "not read yet".
  */

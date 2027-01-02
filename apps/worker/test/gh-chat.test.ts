@@ -96,6 +96,9 @@ it('puts one repository per chat room, keeps private rooms private, and updates 
   const updated = await cb.next('gh.card');
   expect(updated.msg.id).toBe(inDev.msg.id);
   expect(updated.msg.gh?.card.title).toContain('merged');
+  // it keeps the time it came; the change has a time of its own
+  expect(updated.msg.at).toBe(inDev.msg.at);
+  expect(updated.msg.gh?.card.updated).toBeGreaterThanOrEqual(inDev.msg.at);
   await stub(id).teamGithubHook('7', 'acme/web', 'e3', hit('acme/web', 2));
   cb.send({ t: 'hist', ch: dev });
   const cards = (await cb.next('hist')).msgs.filter((m) => 'gh' in m);

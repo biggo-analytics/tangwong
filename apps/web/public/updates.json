@@ -1,5 +1,18 @@
 [
   {
+    "id": "github-card-days",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "วันในห้องแชทไม่สลับไปมาเมื่อการ์ด GitHub อัปเดต",
+      "การ์ดอยู่ที่เดิมในวันที่เข้ามาครั้งแรก เวลาที่สถานะเปลี่ยนล่าสุดเขียนไว้ในแถวว่า อัปเดต"
+    ],
+    "en": [
+      "Days no longer jump back and forth when a GitHub card updates",
+      "A card stays under the day it first came. The row says when it last changed (อัปเดต)."
+    ]
+  },
+  {
     "id": "github-room-history",
     "day": null,
     "kind": "fixed",

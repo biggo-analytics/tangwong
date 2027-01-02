@@ -117,3 +117,21 @@ it('draws news of one repository as one block of two-line rows, and a tap shows 
   expect(host.querySelector('a')?.getAttribute('href')).toBe('https://github.com/o/r/pull/1');
   expect(host.querySelector('a')?.getAttribute('rel')).toContain('noopener');
 });
+
+it('says in the row when an updated card changed, and shows no borrowed time on an old one', () => {
+  const at = new Date(2027, 0, 5, 9, 0).getTime();
+  const card = { kind: 'ci' as const, state: 'ok' as const, ref: 'ci:1', title: 'CI', links: [] };
+  const items = [
+    { m: { id: 1, at }, card: { ...card, updated: at + 3_600_000 } },
+    // stored before cards kept their first time: only the time of the update is known
+    { m: { id: 2, at, moved: true, was: at + 86_400_000 }, card },
+    { m: { id: 3, at }, card },
+  ];
+  act(() => render(<ol>{<FeedGroup repo="o/r" items={items} />}</ol>, host));
+  const when = [...host.querySelectorAll('.ghwhen')];
+  expect(when[0]?.querySelector('time')?.textContent).toMatch(/09:00/);
+  expect(when[0]?.querySelector('small')?.textContent).toMatch(/^อัปเดต 10:00/);
+  expect(when[1]?.querySelector('time')).toBeNull();
+  expect(when[1]?.querySelector('small')?.textContent).toMatch(/^อัปเดต .+09:00/);
+  expect(when[2]?.querySelector('small')).toBeNull();
+});

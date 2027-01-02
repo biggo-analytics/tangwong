@@ -359,7 +359,7 @@ settings). Then the people who look after a chat room choose in **ตั้ง�
 receives. Updates from one repository that arrive one after another form one block: the repository is named once in the header, then
 each update is a row of two lines with an icon for its kind, a coloured dot (green done, red needs a look, purple
 running) and a word for its status. Tap a row to see the whole name and the buttons that open it. A message in between, another
-repository or a new day starts a new block. Everybody chooses for themselves whether to be notified about everything, only
+repository or a new day starts a new block. A card whose status changes stays where it was, under the day it first came, and its row says when it changed (อัปเดต). Everybody chooses for themselves whether to be notified about everything, only
 about failures, or not at all. The steps for the operator are in [Team integrations](../team-integrations.en.md).
 
 ## The board of the house
