@@ -26,36 +26,29 @@ jobs:
           from pathlib import Path
           p=Path("apps/web/e2e/draw-guess-screen.spec.ts")
           s=p.read_text()
-          def change(old,new):
-              global s
-              assert s.count(old)==1,old
-              s=s.replace(old,new)
-          anchor="  await sheet.getByRole('switch', { name: /^รอบสายฟ้า/ }).check();"
-          change(anchor,"""  // Short words never give a private hint. Check the entire fixture pool before
-            // the server draws a random word so a new short entry fails deterministically.
-            const jobs = dgPool(['jobs'], 'hard');
-            const letters = new Intl.Segmenter('th', { granularity: 'grapheme' });
-            expect(jobs.filter((w) => [...letters.segment(w)].length < 3)).toEqual([]);
-            await sheet.getByRole('switch', { name: 'อาชีพ', exact: true }).check();
-            await sheet.getByRole('button', { name: 'ยาก', exact: true }).click();
-          """+anchor)
-          change("  await expect(gb.locator('.dgtime')).toBeVisible();","""  expect(jobs).toContain(word);
-            await expect(gb.getByLabel('คำที่ทาย')).toBeEnabled();
-            await expect(gb.locator('.dgtime')).toBeVisible();""")
-          change("  const near = [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(word)]","  const near = [...letters.segment(word)]")
-          change("  await expect(gb.locator('#dgLog')).toContainText('ใกล้แล้ว');","  await expect(gb.locator('#dgLog li.close')).toContainText(near.join('') + ' · ใกล้แล้ว');")
-          change("  // the first right guess cuts the time left to 20 seconds","  // With only one guesser, a correct guess ends the turn.")
-          p.write_text(s)
-          p=Path("packages/games/test/drawguess-words.test.ts")
-          s=p.read_text()
-          anchor="  it('is told to the guesser only for a longer word, and is not a right or a repeated guess', () => {"
-          change(anchor,"""  it('counts Thai graphemes, not code units, at the three-letter hint threshold', () => {
-              const s = ok(dgStart(two(), 'a', 1, 0, seededRng(2), { lightning: true })).state;
-              expect(ok(dgGuess({ ...s, word: 'นั่ง' }, 'b', 'นั่', 100))).toMatchObject({ correct: false, close: false });
-              expect(ok(dgGuess({ ...s, word: 'ช้าง' }, 'b', 'ช้า', 100))).toMatchObject({ correct: false, close: true });
-            });
+          a="  const ga = await openGame(a);\n  const gb = await openGame(b);"
+          b="  const ga = await openGame(a);\n  await openGame(b);"
+          assert s.count(a)==3 and s.count(b)==1
+          s=s.replace("  await expect(ga.locator('.dgscore')).toContainText('แพรว');\n","")
+          s=s.replace(a, "  const { ga, gb } = await openPair(a, b);")
+          s=s.replace(b, "  const { ga } = await openPair(a, b);")
+          s=s.replace("// Check the actual pixels.", """async function openPair(a: Page, b: Page) {
+            const ga = await openGame(a);
+            const gb = await openGame(b);
+            // Both sockets must see the join before the host can start the round.
+            await expect(ga.locator('.dgscore')).toContainText('แพรว');
+            return { ga, gb };
+          }
 
-          """+anchor)
+          // Check the actual pixels.""")
+          start=s.index("  await expect(ga.locator('#dgLog')).toContainText('ผิดแน่นอนเลย');")
+          end=s.index("  // With only one guesser",start)
+          s=s[:start]+"""  // The public guess follows the private one on the same socket. Check the
+            // complete lists after delivery, including who can see the private guess.
+            await expect(ga.locator('#dgLog li')).toHaveText(['แพรวผิดแน่นอนเลย']);
+            await expect(gb.locator('#dgLog li')).toHaveText(['คุณ' + near.join('') + ' · ใกล้แล้ว', 'คุณผิดแน่นอนเลย']);
+
+          """+s[end:]
           p.write_text(s)
           PY
           pnpm exec biome check --write apps/web/e2e/draw-guess-screen.spec.ts
