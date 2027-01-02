@@ -1,4 +1,4 @@
-name: Reconcile game tables with main
+name: Reconcile house settings with main
 on:
   push:
     branches: [chore/verify-draw-a4b9ca8]
@@ -23,12 +23,10 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           base=a4b9ca884d15a3dee36d0761e6631116c2328c7e
-          for head in 5fe639fa64a8666073aa164299090e27b581d61f e5c223ad09fe6056e1a64c9f58e840b4d1dde710 c65e2deec74ca206660e266a81fc35882d184f3f; do
-            git merge-tree --write-tree --name-only "$base" "$head" || test $? -eq 1
-          done
-          test "$(git rev-parse origin/feat/open-tables)" = c65e2deec74ca206660e266a81fc35882d184f3f
-          git switch --detach c65e2deec74ca206660e266a81fc35882d184f3f
+          test "$(git rev-parse origin/feat/house-settings-rows)" = e5c223ad09fe6056e1a64c9f58e840b4d1dde710
+          git switch --detach e5c223ad09fe6056e1a64c9f58e840b4d1dde710
           git merge --no-ff --no-commit "$base" || test $? -eq 1
+          git restore --source="$base" --staged --worktree -- docs/guide/{apps,house-owner}{,.en}.md
           test "$(git diff --name-only --diff-filter=U)" = apps/web/public/updates.json
           python3 - <<'PY'
           from pathlib import Path
@@ -38,21 +36,53 @@ jobs:
               return json.loads(subprocess.check_output(['git','show',sha+':'+str(p)]))
           main=get('a4b9ca884d15a3dee36d0761e6631116c2328c7e')
           added=[e for e in get('HEAD') if e['id'] not in {n['id'] for n in main}]
-          assert [a['id'] for a in added] == ['how-to-play-every-game','open-tables-ten-seats']
-          p.write_text(json.dumps(added+main,ensure_ascii=False,indent=2)+'\n')
+          assert [a['id'] for a in added] == ['house-settings-rows']
+          p.write_text(json.dumps(main[:1]+added+main[1:],ensure_ascii=False,indent=2)+'\n')
+          from pathlib import Path
+          import subprocess
+
+          def reconcile_326():
+              head = "e5c223ad09fe6056e1a64c9f58e840b4d1dde710"
+              def transplant(name, edits):
+                  path = Path("docs/guide") / name
+                  main = path.read_text().splitlines(keepends=True)
+                  topic = subprocess.check_output(["git", "show", f"{head}:{path}"], text=True).splitlines(keepends=True)
+                  for start, end, left, right, marker in sorted(edits, reverse=True):
+                      assert marker in main[start - 1], (name, start, marker, main[start - 1])
+                      main[start - 1:end] = topic[left - 1:right]
+                  return path, "".join(main)
+              p, s = transplant("apps.md", [(235, 235, 161, 161, "เปิดให้ AI อ่าน")])
+              s = s.replace("หัวข้อ **อนุญาตให้ AI อ่าน**", "หัวข้อ **ผู้ช่วย AI** สวิตช์ **ให้ AI อ่านข้อมูลบ้านนี้**")
+              s = s.replace("กด **ปิดการอ่านของ AI**", "ปิดสวิตช์ **ให้ AI อ่านข้อมูลบ้านนี้**")
+              p.write_text(s)
+              p, s = transplant("apps.en.md", [(275, 276, 201, 202, "อนุญาตให้ AI")])
+              s = s.replace("heading **อนุญาตให้ AI อ่าน** (allow AI to read)", "**ผู้ช่วย AI** (AI assistants), **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read this house)")
+              s = s.replace("presses **ปิดการอ่านของ AI** (stop reading by AI)", "switches off **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read this house)")
+              p.write_text(s)
+              for name, edits in [
+                  ("house-owner.md", [(163, 163, 127, 127, "เปิดได้ทั้งเจ้าของบ้าน"), (428, 428, 313, 313, "มีแค่เจ้าของบ้านที่ลบได้")]),
+                  ("house-owner.en.md", [(189, 189, 153, 157, "open to the owner")]),
+              ]:
+                  p, s = transplant(name, edits)
+                  assert s.count("**อนุญาตให้ AI อ่าน**") == 2
+                  s = s.replace("**อนุญาตให้ AI อ่าน**", "**ให้ AI อ่านข้อมูลบ้านนี้**").replace("ลบบ้านนี้ถาวร", "ลบบ้านถาวร")
+                  s = s.replace("Only the owner can do this, in **สมาชิก → ตั้งค่าบ้าน → ลบบ้านถาวร**.", "Only the owner can do this. Open **สมาชิก → ตั้งค่าบ้าน** and expand **ลบบ้านถาวร** at the bottom.")
+                  p.write_text(s)
+
+          reconcile_326()
           PY
-          git add apps/web/public/updates.json
-          git commit -m 'Reconcile table release notes with the latest main'
+          git add apps/web/public/updates.json docs/guide/{apps,house-owner}{,.en}.md
+          git commit -m 'Keep current guides and update the settings instructions'
           git diff --stat "$base" HEAD
           git diff --quiet "$base" HEAD -- .github
       - uses: ./.github/actions/setup
       - name: Format and validate updates
         env:
-          GITHUB_HEAD_REF: feat/open-tables
+          GITHUB_HEAD_REF: feat/house-settings-rows
         run: |
-          pnpm exec biome check --write apps/web/public/updates.json
-          git add apps/web/public/updates.json
-          git diff --cached --quiet || git commit -m 'Format the combined update list'
+          pnpm exec biome check --write apps/web/public/updates.json docs/guide/{apps,house-owner}{,.en}.md
+          git add apps/web/public/updates.json docs/guide/{apps,house-owner}{,.en}.md
+          git diff --cached --quiet || git commit -m 'Format the guide tables and update list'
           git diff --stat a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD
           node --test scripts/updates.test.mjs
           pnpm lint
@@ -62,8 +92,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --quiet c65e2deec74ca206660e266a81fc35882d184f3f HEAD -- .github
-          git diff --check c65e2deec74ca206660e266a81fc35882d184f3f HEAD
-          git merge-base --is-ancestor c65e2deec74ca206660e266a81fc35882d184f3f HEAD
+          git diff --quiet e5c223ad09fe6056e1a64c9f58e840b4d1dde710 HEAD -- .github
+          git diff --check e5c223ad09fe6056e1a64c9f58e840b4d1dde710 HEAD
+          git merge-base --is-ancestor e5c223ad09fe6056e1a64c9f58e840b4d1dde710 HEAD
           gh auth setup-git
-          git push origin HEAD:refs/heads/feat/open-tables
+          git push origin HEAD:refs/heads/feat/house-settings-rows
