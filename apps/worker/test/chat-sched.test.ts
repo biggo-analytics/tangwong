@@ -120,6 +120,24 @@ it('is dropped, not posted, when the room is gone', async () => {
   });
 });
 
+it('rechecks the sender’s room membership at delivery even when the room still exists', async () => {
+  const x = await crew();
+  x.ca.send({ t: 'ch.add', name: 'ทีม', members: [x.a.uid, x.b.uid] });
+  const ch = (await x.ca.next('ch')).channel.id;
+  await x.cb.next('ch');
+  x.cb.send({ t: 'sched.add', ch, text: 'ข้อความเดิม', at: later() });
+  expect((await x.cb.next('sched')).items[0]?.ch).toBe(ch);
+  x.ca.send({ t: 'ch.edit', id: ch, name: 'ทีม', members: [x.a.uid] });
+  await x.cb.next('ch.gone');
+  await fire(x);
+  await runInDurableObject(x.space, (_o, state) => {
+    expect(state.storage.sql.exec('SELECT id FROM chat_sched WHERE uid = ?', x.b.uid).toArray()).toEqual([]);
+    expect(state.storage.sql.exec('SELECT id FROM chat WHERE ch = ? AND text = ?', ch, 'ข้อความเดิม').toArray()).toEqual(
+      [],
+    );
+  });
+});
+
 it('removes messages by members who leave and drops DMs addressed to them', async () => {
   const x = await crew();
   x.cb.send({ t: 'sched.add', text: 'จากคนที่ออกไป', at: later() });

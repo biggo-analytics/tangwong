@@ -12,8 +12,20 @@ export const myLoans = signal<{ house: string; list: LoanView[]; skew: number } 
 
 let loading: { house: string; request: Promise<LoanView[]> } | null = null;
 
-export function loadLoans(house: string): Promise<LoanView[]> {
-  if (loading?.house === house) return loading.request;
+// A visit outlives the loans tab, but ends when we leave the house or sign out.
+// Invalidate both reads and pending actions, even if the same house opens again.
+let visit = new AbortController();
+export const loanVisit = () => visit.signal;
+export function endLoanVisit() {
+  visit.abort();
+  visit = new AbortController();
+  loading = null;
+  myLoans.value = null;
+}
+
+/** Ordinary readers share a request. A change needs a fresh snapshot taken after that change. */
+export function loadLoans(house: string, refresh = false): Promise<LoanView[]> {
+  if (!refresh && loading?.house === house) return loading.request;
   // After a house switch only the latest request may update the screen or clear the pending request.
   const request: Promise<LoanView[]> = api
     .loans(house)

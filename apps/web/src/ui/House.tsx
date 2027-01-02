@@ -45,7 +45,7 @@ import { freshMembers } from '../lib/fresh-members';
 import { HouseSession, type LeaveGoal, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
-import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
+import { endLoanVisit, loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
 import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MediaPrivacy } from '../lib/media-privacy';
 import { bindSfx } from '../lib/mixer';
@@ -1570,10 +1570,9 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [house]);
   // chip loans (ADR 0020): what waits for me when I come in, and news from the other side as it happens
   useEffect(() => {
-    let active = true;
     void loadLoans(view.id)
       .then((list) => {
-        if (!active) return;
+        if (myLoans.peek()?.list !== list) return;
         const offers = offersFor(self.uid, list).length;
         const late = list.filter((l) => l.overdue && l.borrower === self.uid).length;
         if (offers) {
@@ -1585,12 +1584,12 @@ function HouseShell({ view }: { view: HouseView }) {
       .catch(() => undefined);
     house.onLoan = (n) => {
       if (!dndOn()) toast(loanText(n), 4000);
-      void loadLoans(view.id).catch(() => undefined);
+      void loadLoans(view.id, true).catch(() => undefined);
       if (n.ev === 'accept' || n.ev === 'repay') void refreshChips();
     };
     return () => {
-      active = false;
       house.onLoan = undefined;
+      endLoanVisit();
     };
   }, [house]);
   // a private message nobody is looking at: a toast and an entry in the notices
