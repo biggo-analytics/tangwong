@@ -141,6 +141,21 @@ describe('push in the Android app', () => {
     expect(await refreshPush('h1')).toBe(false);
   });
 
+  it('keeps the house enabled until the app has its token to unsubscribe', async () => {
+    vi.spyOn(api, 'pushInfo').mockResolvedValue({ on: false, key: null, fcm: true });
+    vi.spyOn(api, 'pushOn').mockResolvedValue({});
+    const off = vi.spyOn(api, 'pushOff').mockResolvedValue({});
+    await app(ready);
+    await turnOnPush('h1');
+    await app({ ...ready, token: '' });
+    await expect(turnOffPush('h1')).rejects.toThrow('ยังตรวจสอบการแจ้งเตือนไม่ได้');
+    expect(pushAsked('h1')).toBe(true);
+    expect(off).not.toHaveBeenCalled();
+    await app(ready);
+    await turnOffPush('h1');
+    expect(off).toHaveBeenCalledWith('h1', ENDPOINT);
+  });
+
   it('says why when it cannot turn on', async () => {
     vi.spyOn(api, 'pushInfo').mockResolvedValue({ on: false, key: null, fcm: true });
     const on = vi.spyOn(api, 'pushOn').mockResolvedValue(undefined as never);

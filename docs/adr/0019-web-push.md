@@ -16,7 +16,7 @@
     - AccountDO มีตัวเดียวทั้งระบบ (เป็นคอขวด) และคนที่เข้าแบบ guest ไม่มีแถวในนั้น
     - แลกกับ: เบราว์เซอร์หนึ่งมี subscription เดียวทั้งเว็บ แต่ละบ้านที่เปิดเก็บสำเนาของตัวเอง · ฝั่งเว็บจำรายชื่อบ้านที่เปิดไว้ใน localStorage (`tw-push`) เพื่อยกเลิก subscription เมื่อปิดบ้านสุดท้าย
   - **ตรวจ subscription**: Valibot (endpoint ≤ 2048, `p256dh` 65 ไบต์, `auth` 16 ไบต์)
-    - endpoint ต้องเป็น https ของบริการที่รู้จัก (`fcm.googleapis.com`, `android.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`) ไม่มี port ไม่มี user:pass · ไม่ตาม redirect · บ้านจึงถูกใช้ยิงคำขอไปที่อื่นไม่ได้ (SSRF)
+    - endpoint ต้องเป็น https ของบริการที่รู้จัก (`fcm.googleapis.com`, `android.googleapis.com`, `jmt17.google.com` เฉพาะเส้นทาง `/fcm/send/<token>`, `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`) ไม่มี port ไม่มี user:pass · ไม่ตาม redirect · บ้านจึงถูกใช้ยิงคำขอไปที่อื่นไม่ได้ (SSRF)
     - คนละไม่เกิน 4 เครื่องต่อบ้าน (เก็บเครื่องที่ใหม่สุด) บ้านละไม่เกิน 200 · endpoint หนึ่งเป็นของคนเดียว (อีกคนเข้าบนเบราว์เซอร์เดียวกัน = ย้ายเป็นของคนนั้น)
     - บริการตอบ 404/410 ลบทันที · เก็บต้นของ public key ที่ใช้สมัครไว้ เปลี่ยนกุญแจแล้ว subscription เก่าถูกลบตอนจะส่ง
   - **เข้ารหัสและลงชื่อเองด้วย WebCrypto** (`apps/worker/src/push.ts` ราว 150 บรรทัด) ไม่ใช้ library:
