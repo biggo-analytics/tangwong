@@ -518,7 +518,7 @@ size for the same files. These are the limits of 2027-01-02. The test is the sou
 | Transcript export                                         | 2                 |
 | Calendar: page                                            | 20                |
 | Calendar: forms                                           | 9                 |
-| House settings                                            | 8                 |
+| House settings                                            | 6                 |
 | Signs of holidays and leave                               | 2                 |
 | Moving things by hand, for board views and the calendar   | 3                 |
 | Leave requests                                            | 24                |
