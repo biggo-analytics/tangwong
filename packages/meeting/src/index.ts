@@ -116,6 +116,7 @@ export interface MeetCard {
   meta?: string;
   more?: string;
   lines?: string[];
+  updated?: number;
   links: { label: string; url: string }[];
 }
 

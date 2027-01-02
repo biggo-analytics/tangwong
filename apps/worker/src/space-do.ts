@@ -8051,8 +8051,11 @@ export class SpaceDO extends DurableObject<Env> {
     const card = mergeCard(old ? (JSON.parse(old.card) as FeedCard) : undefined, hit.card);
     const text = [card.title, card.detail, ...(card.lines ?? [])].filter(Boolean).join(' · ').slice(0, 600);
     let id: number;
+    // a card keeps the time it came: its place in the room and its day do not move. The change has a time of its own.
+    let at = now;
     if (old) {
-      this.sql.exec('UPDATE chat SET text = ?, at = ? WHERE id = ?', text, now, old.chat);
+      card.updated = now;
+      at = this.sql.exec<{ at: number }>('UPDATE chat SET text = ? WHERE id = ? RETURNING at', text, old.chat).one().at;
       this.sql.exec('UPDATE gh_chat_cards SET card = ? WHERE chat = ?', JSON.stringify(card), old.chat);
       id = old.chat;
     } else {
@@ -8081,13 +8084,13 @@ export class SpaceDO extends DurableObject<Env> {
         JSON.stringify(card),
       );
     }
-    const msg: ChatMsg = { id, uid: 'sys:github', name: 'GitHub', text, scope: 'all', at: now, ch, gh: { repo, card } };
+    const msg: ChatMsg = { id, uid: 'sys:github', name: 'GitHub', text, scope: 'all', at, ch, gh: { repo, card } };
     this.tellChannel(room, { v: 1, t: old ? 'gh.card' : 'chat', msg } as SpaceServerMsg);
     // the meeting rooms that show this chat room's cards, to the people in them who may read the chat room
     for (const zone of this.meetZones()) {
       if (!this.ghSrc(zone).includes(ch)) continue;
       const live = JSON.stringify(
-        this.zoned({ v: 1, t: 'mt.chat.card', msg: this.ghMeetCard(room, id, text, now, card) }, zone),
+        this.zoned({ v: 1, t: 'mt.chat.card', msg: this.ghMeetCard(room, id, text, at, card) }, zone),
       );
       for (const { ws, p } of this.peers()) if (p.zone === zone && this.canSee(room, p.uid)) this.sendRaw(ws, live);
     }

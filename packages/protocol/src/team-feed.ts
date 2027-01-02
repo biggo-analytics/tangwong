@@ -58,6 +58,8 @@ export interface FeedCard {
   more?: string;
   /** Names of the failing checks. */
   lines?: string[];
+  /** When a later event last changed the card in a chat room. The message itself keeps the time it first came. */
+  updated?: number;
   links: { label: string; url: string }[];
 }
 /** What the parser also learns, and the card never carries to clients. */

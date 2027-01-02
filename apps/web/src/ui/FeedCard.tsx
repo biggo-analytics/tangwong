@@ -1,9 +1,18 @@
 import '../styles/gh-card.css';
 import type { MeetCard as GithubCard } from '@tangwong/meeting';
 import { useState } from 'preact/hooks';
+import { dayKey, dayLabel } from '../lib/day-label';
 import { clock } from '../lib/util';
 
 const CARD_STATE: Record<GithubCard['state'], string> = { run: 'กำลังทำงาน', ok: 'สำเร็จ', bad: 'ไม่สำเร็จ', info: '' };
+
+/** "อัปเดต 11:29", with the day when that is not the day the card came; nothing when it would say the same minute. */
+const updatedText = (at: number, updated: number | undefined, moved?: boolean) => {
+  if (!updated) return '';
+  const sameDay = dayKey(at) === dayKey(updated);
+  if (!moved && sameDay && clock(at) === clock(updated)) return '';
+  return `อัปเดต ${sameDay ? '' : `${dayLabel(updated)} `}${clock(updated)}`;
+};
 
 /**
  * A message from GitHub: one card per PR or run, replaced in place when the status changes. Never a person.
@@ -27,6 +36,7 @@ export function FeedCardRow({
         {repo && <span class="gsrc">{repo.split('/')[1] ?? repo}</span>}
         {origin && <span class="gsrc">{origin}</span>}
         <time>{clock(m.at)}</time>
+        {updatedText(m.at, card.updated) && <small>{updatedText(m.at, card.updated)}</small>}
       </header>
       <div class="gcard-body">
         <b>{card.title}</b>
@@ -98,9 +108,12 @@ export const feedRowText = (card: GithubCard) => {
   };
 };
 
-function FeedRow({ m, card }: { m: { at: number }; card: GithubCard }) {
+type RowLine = { at: number; moved?: boolean; was?: number };
+
+function FeedRow({ m, card }: { m: RowLine; card: GithubCard }) {
   const [open, setOpen] = useState(false);
   const { name, word, rest } = feedRowText(card);
+  const updated = updatedText(m.at, card.updated ?? m.was, m.moved);
   return (
     <div class={`ghrow ${card.state}`}>
       <button type="button" class="ghr" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -116,7 +129,10 @@ function FeedRow({ m, card }: { m: { at: number }; card: GithubCard }) {
             {rest}
           </small>
         </span>
-        <time>{clock(m.at)}</time>
+        <span class="ghwhen">
+          {!m.moved && <time>{clock(m.at)}</time>}
+          {updated && <small>{updated}</small>}
+        </span>
       </button>
       {open && (
         <div class="ghmore">
@@ -151,7 +167,7 @@ export function FeedGroup({
   items,
 }: {
   repo: string;
-  items: { m: { id: number; at: number }; card: GithubCard }[];
+  items: { m: RowLine & { id: number }; card: GithubCard }[];
 }) {
   return (
     <li class="ghgroup">
