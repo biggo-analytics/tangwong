@@ -114,6 +114,12 @@ describe('a guess one letter off', () => {
     expect(oneLetterOff('', 'ก')).toBe(true);
   });
 
+  it('counts Thai graphemes, not code units, at the three-letter hint threshold', () => {
+    const s = ok(dgStart(two(), 'a', 1, 0, seededRng(2), { lightning: true })).state;
+    expect(ok(dgGuess({ ...s, word: 'นั่ง' }, 'b', 'นั่', 100))).toMatchObject({ correct: false, close: false });
+    expect(ok(dgGuess({ ...s, word: 'ช้าง' }, 'b', 'ช้า', 100))).toMatchObject({ correct: false, close: true });
+  });
+
   it('is told to the guesser only for a longer word, and is not a right or a repeated guess', () => {
     let s = dgInitial();
     for (const u of ['a', 'b']) s = ok(dgJoin(s, u, u)).state;

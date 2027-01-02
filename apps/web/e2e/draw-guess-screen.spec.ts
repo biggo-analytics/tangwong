@@ -146,11 +146,20 @@ test('a lightning round runs on 40 seconds, and a guess one letter off is told t
   const gb = await openGame(b);
   await ga.getByRole('button', { name: /^หมวดคำ:/ }).click();
   const sheet = a.getByRole('dialog', { name: 'เลือกหมวดคำ' });
+  // Short words never give a private hint. Check the entire fixture pool before
+  // the server draws a random word so a new short entry fails deterministically.
+  const jobs = dgPool(['jobs'], 'hard');
+  const letters = new Intl.Segmenter('th', { granularity: 'grapheme' });
+  expect(jobs.filter((w) => [...letters.segment(w)].length < 3)).toEqual([]);
+  await sheet.getByRole('switch', { name: 'อาชีพ', exact: true }).check();
+  await sheet.getByRole('button', { name: 'ยาก', exact: true }).click();
   await sheet.getByRole('switch', { name: /^รอบสายฟ้า/ }).check();
   await sheet.getByRole('button', { name: 'เสร็จ' }).click();
   await expect(ga.getByRole('button', { name: /สายฟ้า$/ })).toBeVisible();
   await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
   const word = ((await ga.locator('.dgword').textContent()) ?? '').trim();
+  expect(jobs).toContain(word);
+  await expect(gb.getByLabel('คำที่ทาย')).toBeEnabled();
   await expect(gb.locator('.dgtime')).toBeVisible();
   const secs = Number(await gb.locator('.dgtime').textContent());
   expect(secs).toBeLessThanOrEqual(40);
@@ -158,19 +167,17 @@ test('a lightning round runs on 40 seconds, and a guess one letter off is told t
   await expect(gb.locator('.dgscore')).toContainText('รอบสายฟ้า');
 
   // one letter short: only the guesser is told, the drawer's log stays empty
-  const near = [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(word)]
-    .map((g) => g.segment)
-    .slice(0, -1);
+  const near = [...letters.segment(word)].map((g) => g.segment).slice(0, -1);
   await gb.getByLabel('คำที่ทาย').fill(near.join(''));
   await gb.getByRole('button', { name: 'ทาย', exact: true }).click();
-  await expect(gb.locator('#dgLog')).toContainText('ใกล้แล้ว');
+  await expect(gb.locator('#dgLog li.close')).toContainText(near.join('') + ' · ใกล้แล้ว');
   await gb.getByLabel('คำที่ทาย').fill('ผิดแน่นอนเลย');
   await gb.getByRole('button', { name: 'ทาย', exact: true }).click();
   await expect(ga.locator('#dgLog')).toContainText('ผิดแน่นอนเลย');
   await expect(ga.locator('#dgLog')).not.toContainText('ใกล้แล้ว');
   await expect(ga.locator('#dgLog')).not.toContainText(near.join(''));
 
-  // the first right guess cuts the time left to 20 seconds
+  // With only one guesser, a correct guess ends the turn.
   await gb.getByLabel('คำที่ทาย').fill(word);
   await gb.getByRole('button', { name: 'ทาย', exact: true }).click();
   await expect(ga.locator('#dgLog')).toContainText('ทายถูก!');
