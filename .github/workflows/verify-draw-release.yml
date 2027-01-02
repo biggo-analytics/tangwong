@@ -1,4 +1,4 @@
-name: Keep chat and help fully visible in a short meeting window
+name: Measure chat room titles beside help on a 320 pixel phone
 on:
   push:
     branches: [chore/verify-draw-a4b9ca8]
@@ -15,39 +15,27 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: 1247efd88b8809b6fa466f4c33ba056933dfad39
-      - name: Use the compact controls in the floating panel on short screens
-        shell: bash
+          ref: 0d076f4f6d4db2c3d315d68c091ba6a512d3b45d
+      - uses: ./.github/actions/setup
+      - name: Measure the title and keep all chat controls
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git merge --no-ff fca3cfcbf019463372e47887fc51b74bcafeadf2 -m "Include the latest main in the manual checks"
           python3 - <<'PY'
           from pathlib import Path
-          p=Path('apps/web/src/styles/meeting.css')
+          p=Path('apps/web/e2e/chat-responsive.spec.ts')
           s=p.read_text()
-          needle='@media (max-width: 420px) {\n  .hud-head .m-ico,'
-          assert s.count(needle)==1
-          s=s.replace(needle,'''/* A short landscape screen also uses the narrow, floating in-room panel.
-             Keep its heading on one line to leave room for the chat and help button. */
-          @media (max-width: 420px), (max-height: 520px) {
-            .hud-head .m-ico,''')
-          p.write_text(s)
-          p=Path('apps/web/e2e/meeting-responsive.spec.ts')
-          s=p.read_text()
-          anchor="  await expect(hud.getByLabel('ข้อความถึงทุกคนในห้อง')).toBeInViewport({ ratio: 0.99 });"
-          assert s.count(anchor)==1
-          p.write_text(s.replace(anchor,anchor+"\n  await expect(hud.getByRole('button', { name: 'คู่มือเรื่องนี้' })).toBeInViewport({ ratio: 0.99 });"))
+          a='  await p.setViewportSize(portrait);\n  await compose.fill('
+          assert s.count(a)==1
+          p.write_text(s.replace(a,"""  await p.setViewportSize(portrait);
+            const title = chat.locator('.chat-options .ctitle h3');
+            await expect(title).toHaveText('ห้องรวม');
+            await expect.poll(() => title.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth), {message:'Room title fits beside help'}).toBe(true);
+            await expect(chat.getByRole('button', { name: 'คู่มือเรื่องนี้' })).toBeInViewport({ ratio: 0.99 });
+            await compose.fill("""))
           PY
-          git add apps/web/src/styles/meeting.css apps/web/e2e/meeting-responsive.spec.ts
-          git diff --cached --check
-      - uses: ./.github/actions/setup
-      - name: Verify the merged update history and styles
-        run: |
-          set -euo pipefail
-          pnpm exec biome check apps/web/src/styles/meeting.css apps/web/e2e/meeting-responsive.spec.ts
-          UPDATES_BASE=fca3cfcbf019463372e47887fc51b74bcafeadf2 GITHUB_HEAD_REF=feat/in-app-manual node scripts/updates.mjs check
+          pnpm exec biome check --write apps/web/e2e/chat-responsive.spec.ts
           node scripts/art.mjs --placeholders
           pnpm run wasm:build
       - name: Prepare a real Chrome and WebKit with Thai fonts
@@ -58,21 +46,51 @@ jobs:
             sudo apt-get install -y --no-install-recommends fonts-tlwg-loma-otf
           fi
           pnpm --filter @tangwong/web run build
-      - name: Check the whole chat input and manual button with real mobile layout
+      - name: Reproduce a clipped room name and verify compact spacing if needed
+        id: title
         env:
           TW_E2E_PREBUILT: "1"
         run: |
           set -euo pipefail
-          pnpm --filter @tangwong/web exec playwright test e2e/meeting-responsive.spec.ts e2e/manual.spec.ts --retries=0 --workers=1
-          git commit -m "Keep the chat input and meeting help fully visible on short phone screens"
+          if pnpm --filter @tangwong/web exec playwright test e2e/chat-responsive.spec.ts --retries=0 --workers=1 2>&1 | tee "$RUNNER_TEMP/title.log"; then
+            echo "Title already fits, no change needed"
+            exit 0
+          fi
+          grep 'Error: Room title fits beside help' "$RUNNER_TEMP/title.log"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('apps/web/src/styles/extra.css')
+          s=p.read_text()
+          a="/* The chat's height also changes with the visual viewport"
+          assert s.count(a)==1
+          p.write_text(s.replace(a,"""/* Keep the room name beside the help and chat controls on small phones. */
+          @container chat (max-width: 400px) {
+            .chat .chat-options > header {
+              padding-inline: 4px;
+              gap: 2px;
+            }
+            .chat .ctitle > .chash,
+            .chat .ctitle > .cav {
+              display: none;
+            }
+          }
+          """+a))
+          PY
+          pnpm exec biome check apps/web/src/styles/extra.css apps/web/e2e/chat-responsive.spec.ts
+          pnpm --filter @tangwong/web run build:verified
+          pnpm --filter @tangwong/web exec playwright test e2e/chat-responsive.spec.ts e2e/meeting-responsive.spec.ts e2e/manual.spec.ts --retries=0 --workers=1
+          git add apps/web/src/styles/extra.css apps/web/e2e/chat-responsive.spec.ts
+          git commit -m "Keep the room name readable beside the chat help button on small phones"
+          echo 'fixed=true' >> "$GITHUB_OUTPUT"
       - name: Publish reviewed branch changes
+        if: steps.title.outputs.fixed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          git diff --quiet 1247efd88b8809b6fa466f4c33ba056933dfad39 HEAD -- .github
-          git diff --check 1247efd88b8809b6fa466f4c33ba056933dfad39 HEAD
-          git merge-base --is-ancestor 1247efd88b8809b6fa466f4c33ba056933dfad39 HEAD
+          git diff --quiet 0d076f4f6d4db2c3d315d68c091ba6a512d3b45d HEAD -- .github
+          git diff --check 0d076f4f6d4db2c3d315d68c091ba6a512d3b45d HEAD
+          git merge-base --is-ancestor 0d076f4f6d4db2c3d315d68c091ba6a512d3b45d HEAD
           gh auth setup-git
           git push origin HEAD:refs/heads/feat/in-app-manual
