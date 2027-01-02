@@ -132,9 +132,9 @@ Details: [team-executive](../team-executive.en.md)
 ### Trello board (บอร์ด Trello)
 
 - **Open from:** **เล่น → กิจกรรม → ออฟฟิศ → พื้นที่ทีม** (play, activities, office, team space) → choose the room → **บอร์ด Trello**
-- **What it does:** Pull cards and link them to tasks; where the operator allows writing, admins change cards after confirming
+- **What it does:** Pull cards and link them to tasks; cards with a due date are also in the team’s [calendar of the house](calendar.en.md#work-from-trello); where the operator allows writing, admins change cards after confirming
 - **Who can use it:** The team reads, admins connect and write · Team, Business, or Lite with the Connect add-on
-- **Limits:** A connection made in the app is read only and does not update itself; press **ดึงข้อมูลจาก Trello**
+- **Limits:** A connection made in the app is read only; new data comes when somebody opens the calendar of the house or presses **ดึงข้อมูลจาก Trello**
 
 Details: [team-integrations](../team-integrations.en.md)
 
@@ -170,7 +170,7 @@ Details: [team-integrations](../team-integrations.en.md)
 - **Open from:** **เล่น → กิจกรรม → ออฟฟิศ → พื้นที่ทีม** (play, activities, office, team space) → choose the room → **กฎอัตโนมัติ**
 - **What it does:** Rules on Trello or GitHub events that keep drafts or post to Slack
 - **Who can use it:** Room admins and the house owner · Business, Team with the Insights add-on, or Lite with the Insights and Connect add-ons
-- **Limits:** 12 rules per room · Trello boards connected in the app send no events
+- **Limits:** 12 rules per room · Trello boards connected in the app are checked when somebody opens the calendar of the house
 
 Details: [team-automation](../team-automation.en.md)
 
@@ -208,7 +208,7 @@ Details: [team-modules](../team-modules.en.md)
 - **Open from:** **เล่น → กิจกรรม → ออฟฟิศ → พื้นที่ทีม** (play, activities, office, team space) → choose the room → **ปฏิทิน**
 - **What it does:** Make project appointments, check clashes, see due work, download `.ics` or send to Google Calendar
 - **Who can use it:** Members of the room’s team · Team, Business, or Lite with the Work add-on
-- **Limits:** Separate from the house calendar · outside copies do not update
+- **Limits:** The team also sees these in the [calendar of the house](calendar.en.md), but they are changed here only · outside copies do not update
 
 Details: [team-modules](../team-modules.en.md)
 
@@ -244,7 +244,7 @@ Details: [team-modules](../team-modules.en.md)
 - **Open from:** **เล่น → กิจกรรม → ออฟฟิศ → พื้นที่ทีม** (play, activities, office, team space) → choose the room → **การลา**
 - **What it does:** Ask for and approve leave for planning the team
 - **Who can use it:** People submit their own, another admin approves · in no plan; only houses with the earlier full rights
-- **Limits:** No data shared with the [house leave form](house-owner.en.md#leave-requests); use one of the two
+- **Limits:** Once approved, the team sees the name and the time in the [calendar of the house](calendar.en.md#who-sees-what) · days are not counted together with the [house leave form](house-owner.en.md#leave-requests); use one of the two
 
 Details: [team-modules](../team-modules.en.md)
 

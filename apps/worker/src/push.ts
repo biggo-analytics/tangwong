@@ -88,6 +88,10 @@ export function pushEndpointOk(endpoint: string, env: Env, origin?: string | nul
   if (u.username || u.password) return false;
   if (env.E2E_FAKE_PUSH && origin && u.origin === origin && u.pathname.startsWith('/api/e2e/push/')) return true;
   if (u.protocol !== 'https:' || u.port) return false;
+  // Chrome also issues FCM subscriptions on this specific host. Allow just its push route,
+  // never the rest of google.com or arbitrary paths on the same host.
+  if (u.hostname === 'jmt17.google.com')
+    return !u.search && !u.hash && /^\/fcm\/send\/[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?$/.test(u.pathname);
   return PUSH_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`));
 }
 

@@ -123,3 +123,15 @@ it('aborts on unmount and ignores a late response even if the transport did not 
   await finish();
   expect(me.value).toBeUndefined();
 });
+
+it('explains a member-only event instead of creating an unrelated profile, but still accepts a real invitation', async () => {
+  vi.spyOn(api, 'me').mockResolvedValue(null);
+  navigate('/h/abcdefghij?event=123', true);
+  await start();
+  expect(root.textContent).toContain('เปิดนัดของสมาชิกบ้าน');
+  expect(root.querySelector('[autocomplete=nickname]')).toBeNull();
+  expect(location.search).toBe('?event=123');
+  await act(() => navigate('/h/abcdefghij?invite=test&event=123', true));
+  expect(root.querySelector('[autocomplete=nickname]')).not.toBeNull();
+  expect(location.search).toContain('event=123');
+});

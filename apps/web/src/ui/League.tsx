@@ -68,7 +68,7 @@ export function LeagueModal(props: {
     // a friend offered chips and waits for an answer: open on that
     void loadLoans(props.houseId)
       .then((list) => {
-        if (offersFor(self.uid, list).length) setTab('loans');
+        if (myLoans.peek()?.list === list && offersFor(self.uid, list).length) setTab('loans');
       })
       .catch(() => undefined);
   }, [props.open]);

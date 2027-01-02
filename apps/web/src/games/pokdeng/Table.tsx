@@ -53,6 +53,21 @@ const DECK_KINDS = new Set<string>(['cut', 'knock', 'reshuffle']);
 const BOT_TEXT: Record<BotStyle, string> = { easy: 'มือใหม่', bold: 'ใจถึง', hard: 'เซียน' };
 const LINES = ['เด้ง!', 'ขออีกตา', 'ใจเย็น ๆ', '555', 'มือขึ้น!', 'เจ้ามือกินเรียบ'];
 
+/** Whether the screen matches a media query, followed while the window changes (false where there is no matchMedia). */
+function useMedia(query: string): boolean {
+  const now = () => typeof matchMedia === 'function' && matchMedia(query).matches;
+  const [on, setOn] = useState(now);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia(query);
+    const change = () => setOn(m.matches);
+    change();
+    m.addEventListener?.('change', change);
+    return () => m.removeEventListener?.('change', change);
+  }, [query]);
+  return on;
+}
+
 /** Where a seat sits around the mat, clockwise from the bottom (you). Percent of the stage. */
 type Place = 'me' | 'top' | 'left' | 'right' | 'bottom';
 function seatPos(k: number, n: number): { left: number; top: number; place: Place } {
@@ -62,7 +77,9 @@ function seatPos(k: number, n: number): { left: number; top: number; place: Plac
   const cos = Math.cos(a);
   if (sin < -0.8) return { left: 50 + 30 * cos, top: 2, place: 'top' };
   if (sin > 0.8) return { left: 50 + 34 * cos, top: 99, place: 'bottom' };
-  return cos < 0 ? { left: 2, top: 50 + 34 * sin, place: 'left' } : { left: 98, top: 50 + 34 * sin, place: 'right' };
+  // ten at the table put two seats on each side, close to level: spread them so their chips do not meet
+  const top = 50 + (n > 9 ? 44 : 34) * sin;
+  return cos < 0 ? { left: 2, top, place: 'left' } : { left: 98, top, place: 'right' };
 }
 
 function logText(e: LogEvent, name: (seat?: number) => string): string | null {
@@ -438,6 +455,10 @@ export function PokTable(props: GameTableProps) {
   }, [myCut]);
   const zoom = myCut || zoomHold ? 2 : 1; // 2 = zoomed (the CSS picks the scale)
   const n = seats.length || 6;
+  // the mat turns into a grid where the places round it would sit on each other (chips.css `.grid`)
+  const shortScreen = useMedia('(max-width: 360px), (max-height: 620px)');
+  const phone = useMedia('(max-width: 640px)');
+  const grid = shortScreen || (phone && n > 6);
   const base = mine ?? 0;
   const name = (seat?: number) => {
     if (seat === undefined) return 'ระบบ';
@@ -759,7 +780,7 @@ export function PokTable(props: GameTableProps) {
         </button>
       </TableHeader>
 
-      <div class={`t-stage ${aim ? 'aiming' : ''}`} ref={stageRef}>
+      <div class={`t-stage ${aim ? 'aiming' : ''}${grid ? ' grid' : ''}`} ref={stageRef}>
         <div class="mat" aria-hidden="true" />
         <div class="bulb" aria-hidden="true">
           <i />

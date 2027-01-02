@@ -7,6 +7,7 @@ import {
   type Area,
   areaOfZone,
   type CalNotice,
+  type CalOffDay,
   type CarState,
   type Channel,
   type ChatMsg,
@@ -201,6 +202,25 @@ export const fightExtraOf = (v: FightView | undefined, now: number): FightExtra 
     : undefined;
 
 export type { Notice };
+
+/** A day, or some of its time, that a new leave request is filled in with. Times are minutes of the day. */
+export interface LeaveSpot {
+  day: string;
+  t1?: number;
+  mins?: number;
+}
+/** What the leave window opens at: a request, a tab, or the form for a day. */
+export type LeaveGoal = number | 'inbox' | 'form' | LeaveSpot;
+
+/** What is off at this moment (ui/OffDays.tsx, ADR 0058): a few words beside each person on leave, and for the house. */
+export interface OffNow {
+  who: ReadonlyMap<string, string>;
+  /** Short enough for the sign of a room: a holiday, or how many are on leave. */
+  tag?: string;
+  /** The whole of it: what it is, and which holiday or whose leave. */
+  line?: [what: string, more: string];
+}
+export const NOTHING_OFF: OffNow = { who: new Map() };
 
 export type ConnStatus =
   | 'connecting'
@@ -612,11 +632,19 @@ export class HouseSession {
   /** One request with everything about it, the members I may file for, and what the leave window opens at (ADR 0056). */
   readonly lvReq = signal<LvDetail | null>(null);
   readonly lvPeople = signal<LvPerson[] | null>(null);
-  readonly openLeave = signal<number | 'inbox' | 'form' | null>(null);
+  readonly openLeave = signal<LeaveGoal | null>(null);
   /** The calendar (ADR 0057): what the bell says about it, how often it changed since I looked, and what it opens at. */
   readonly calNotices = signal<{ items: CalNotice[]; unread: number }>({ items: [], unread: 0 });
   readonly calMoved = signal(0);
   readonly openCal = signal<{ id: number; own?: string } | null>(null);
+  /** The days off from today on, as the house tells them, and what of them counts now. */
+  readonly offDays = signal<CalOffDay[]>([]);
+  readonly off = signal(NOTHING_OFF);
+  /** The name of a person, or of a room or desk of theirs, with the leave they are on today. */
+  named(name: string, uid: string | undefined): string {
+    const off = this.off.value.who.get(uid ?? '');
+    return off ? `${name} · ${off}` : name;
+  }
   /** The first rows of the CSV the export page would make (see `lv.csvpeek`). */
   readonly lvPeek = signal<{ period: number; type?: number; uid?: string; rows: string[][] } | null>(null);
   /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
@@ -1892,6 +1920,9 @@ export class HouseSession {
         return;
       case 'cal.notices':
         this.calNotices.value = m;
+        return;
+      case 'cal.off':
+        this.offDays.value = m.days;
         return;
       case 'work':
       case 'items':

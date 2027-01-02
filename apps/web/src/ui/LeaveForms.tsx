@@ -1,6 +1,6 @@
 import type { LvReq, Member } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { HouseSession } from '../lib/house';
+import type { HouseSession, LeaveSpot } from '../lib/house';
 import { toast } from '../lib/store';
 import { clock } from '../lib/util';
 import '../styles/leave.css';
@@ -40,6 +40,8 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
   /** The request that is open over the tab, and whether it is being changed. */
   const [req, setReq] = useState<number | null>(null);
   const [old, setOld] = useState<LvReq | null>(null);
+  /** The day, and perhaps the time, that a new request is filled in with: it was picked in the calendar. */
+  const [spot, setSpot] = useState<LeaveSpot>();
   const open = (id: number | null) => {
     setOld(null);
     setReq(id);
@@ -65,8 +67,9 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
   useEffect(() => {
     if (goal === null) return;
     house.openLeave.value = null;
-    if (typeof goal === 'string') setTab(goal);
-    else open(goal);
+    if (typeof goal === 'number') return open(goal);
+    setTab(typeof goal === 'string' ? goal : 'form');
+    setSpot(typeof goal === 'string' ? undefined : goal);
   }, [goal]);
   useEffect(() => {
     if (err && err !== seen.current) toast(ERRORS[err.code] ?? 'ทำรายการนี้ไม่ได้', 3500);
@@ -140,7 +143,17 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
               <p class="lvnote">บ้านนี้ยังไม่เปิดใช้ฟอร์มลา{st.can.forms ? ' เปิดได้ที่แท็บ กฎวันลา' : ' ให้ผู้ดูแลเปิดก่อน'}</p>
             )}
             {shown === 'form' && cfg?.on && (
-              <LeaveAsk house={house} st={st} members={members} onDone={() => setTab('mine')} />
+              <LeaveAsk
+                key={spot && `${spot.day} ${spot.t1} ${spot.mins}`}
+                house={house}
+                st={st}
+                members={members}
+                spot={spot}
+                onDone={() => {
+                  setSpot(undefined);
+                  setTab('mine');
+                }}
+              />
             )}
             {shown === 'mine' && <Mine house={house} st={st} onOpen={open} onEdit={edit} />}
             {shown === 'inbox' && <Inbox house={house} st={st} members={members} onOpen={open} />}

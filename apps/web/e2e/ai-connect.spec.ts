@@ -14,9 +14,10 @@ test('an owner allows AI reading, a member connects an assistant and later disco
   // Off by default: B finds no house to offer. Only then does the owner turn it on in the house settings.
   await a.getByRole('button', { name: 'สมาชิก' }).click();
   await a.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
-  await expect(a.getByRole('button', { name: 'เปิดให้ AI อ่าน' })).toBeVisible();
-  await a.getByRole('button', { name: 'เปิดให้ AI อ่าน' }).click();
-  await expect(a.getByRole('button', { name: 'ปิดการอ่านของ AI' })).toBeVisible();
+  const aiRead = a.getByRole('switch', { name: 'ให้ AI อ่านข้อมูลบ้านนี้' });
+  await expect(aiRead).not.toBeChecked();
+  await aiRead.click();
+  await expect(aiRead).toBeChecked();
 
   // The assistant registers itself and sends B to the authorization endpoint.
   const client = await b.evaluate(async (redirect) => {
@@ -82,7 +83,7 @@ test('an owner allows AI reading, a member connects an assistant and later disco
   expect((await mcp('list_houses')).status()).toBe(401);
 
   // The owner sees who used what, never what was read.
-  await a.getByRole('button', { name: 'ดูว่าใครใช้ผู้ช่วยตัวไหน' }).click();
+  await a.getByRole('button', { name: /^ดูว่าใครใช้ผู้ช่วยตัวไหน/ }).click();
   await expect(a.getByText('อ่านบอร์ด')).toBeVisible();
   await expect(a.getByText('ผู้ช่วยทดสอบ', { exact: false })).toBeVisible();
 });

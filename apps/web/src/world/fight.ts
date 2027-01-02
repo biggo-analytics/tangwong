@@ -131,9 +131,6 @@ export function drawPillow(g: CanvasRenderingContext2D, x: number, cy: number, d
 export const facingOfDir = (dir: 'up' | 'down' | 'left' | 'right'): number =>
   dir === 'right' ? 0 : dir === 'down' ? 2 : dir === 'left' ? 4 : 6;
 
-/** How long a swing or a flight is drawn, in ms. */
-export const SWING_MS = 260;
-
 export interface Swing {
   at: number;
   item: FightItemId;

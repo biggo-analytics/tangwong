@@ -1,41 +1,8 @@
-import { env, runInDurableObject, SELF } from 'cloudflare:test';
-import type { SharedFile, SpaceServerMsg } from '@tangwong/protocol';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
-import { api, connect, inviteAndJoin, newHouse, ORIGIN, setSchemaBefore, signup } from './helpers';
-
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
-
-/** A picture for a note or comment: stored like a vote option picture (a quiet house file). */
-async function picture(house: string, cookie: string, dm?: string): Promise<string> {
-  const q = new URLSearchParams({ name: 'p.png', type: 'image/png' });
-  if (dm) q.set('dm', dm);
-  else q.set('quiet', '1');
-  const r = await SELF.fetch(`${ORIGIN}/api/houses/${house}/files?${q}`, {
-    method: 'POST',
-    headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/octet-stream' },
-    body: PNG,
-  });
-  expect(r.status).toBe(201);
-  return ((await r.json()) as { file: SharedFile }).file.id;
-}
-const fileStatus = async (house: string, cookie: string, id: string) =>
-  (await api(`/api/houses/${house}/files/${id}`, { cookie })).status;
-
-async function trio() {
-  const a = await signup('เจ้าบ้าน');
-  const b = await signup('บอย');
-  const c = await signup('แพรว');
-  const { id } = await newHouse(a.cookie);
-  await inviteAndJoin(a.cookie, b.cookie, id);
-  await inviteAndJoin(a.cookie, c.cookie, id);
-  const ca = await open(id, a.cookie);
-  const cb = await open(id, b.cookie);
-  const cc = await open(id, c.cookie);
-  for (const x of [ca, cb, cc]) await x.next('welcome');
-  return { a, b, c, id, ca, cb, cc };
-}
+import { api, setSchemaBefore } from './helpers';
+import { fileStatus, open, picture, textFile, trio } from './note-kit';
 
 it('posts a note that is a picture alone, and refuses one with nothing in it', async () => {
   const { a, b, id, ca, cb } = await trio();
@@ -86,13 +53,7 @@ it("refuses a comment picture that is someone else's, private or not a picture",
   const dm = await picture(id, c.cookie, b.uid);
   cc.send({ t: 'note.comment.add', id: note.id, pic: dm });
   expect((await cc.next('error')).code).toBe('bad_pics');
-  const q = new URLSearchParams({ name: 'a.txt', type: 'text/plain', quiet: '1' });
-  const up = await SELF.fetch(`${ORIGIN}/api/houses/${id}/files?${q}`, {
-    method: 'POST',
-    headers: { Cookie: c.cookie, Origin: ORIGIN, 'Content-Type': 'application/octet-stream' },
-    body: 'hello',
-  });
-  const txt = ((await up.json()) as { file: SharedFile }).file.id;
+  const txt = await textFile(id, c.cookie);
   cc.send({ t: 'note.comment.add', id: note.id, pic: txt });
   expect((await cc.next('error')).code).toBe('bad_pics');
   expect(ca.msgs.some((m) => m.t === 'note.comment')).toBe(false);

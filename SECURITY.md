@@ -460,8 +460,10 @@ are optional: they stay off until an operator sets the secret or service that th
 - **Who is away and CSV.** Both use `leaveView` again: dates, type and status, never a reason. The CSV is only for
   `leave.all`, is built in the Worker, sent as text and never as a link, and a cell that starts like a formula gets an
   apostrophe in front.
-- **What the whole house sees.** The [calendar](#calendar) shows approved leave to every member: the name, the days and the word
-  ลา. Holders of `forms` can let it name the type as well, or show nothing. The form says which before a request is sent.
+- **What the whole house sees.** The [calendar](#calendar) shows approved leave to every member: the name, the days and
+  times, and the word ลา. On the day itself the same stands beside the person's name, room and desk. Holders of `forms` can
+  let it name the type as well, or show nothing. The form says which before a request is sent. A request that waits is in the
+  calendar of the requester and of whoever has to answer it, and of nobody else.
 - **How it goes away.** Leaving, removal or forgetting deletes the person's requests with their log and documents, notices,
   cards, team place, stand-ins and adjustments, and drops them from waiting approver lists (the owner takes over an empty
   list). What they did to requests of others stays without their name and words. The name of the adjuster in an adjustment
@@ -469,7 +471,8 @@ are optional: they stay off until an operator sets the secret or service that th
 
 #### Calendar
 
-`apps/worker/src/house-calendar.ts`, `calendar-tasks.ts`, `calendar-routes.ts` ([ADR 0057](docs/adr/0057-house-calendar.en.md))
+`apps/worker/src/house-calendar.ts`, `calendar-tasks.ts`, `calendar-team.ts`, `calendar-off.ts`, `calendar-routes.ts`
+([ADR 0057](docs/adr/0057-house-calendar.en.md), [ADR 0058](docs/adr/0058-calendar-leave-teams.en.md))
 
 - **What is kept.** Appointments and important dates (title, days, time, place, room, notes, what repeats, reminder), who made
   them, who is invited and what each answered, the last 100 notices of each person, who takes the list of the day, and one
@@ -477,15 +480,25 @@ are optional: they stay off until an operator sets the secret or service that th
 - **Who sees what.** The house decides for each person on every look and sends nothing that this person may not see. An item is
   open to the house or closed to its maker and guests. Of a closed one others see nothing, or, when it takes a meeting room,
   only that the room is taken. Tasks and sprints follow the rule for reading the board, projects that of the project.
+- **What comes from team rooms.** The Trello cards, appointments, content plan and tasks of a room go to the people on its
+  [access list](#team-workspaces) and the owner of the house, and only from tools that are switched on there. Approved leave
+  of a room goes to its people where the house shows leave, and always to the person and the room's admins. Opening the
+  calendar reads the boards of the rooms that this person may open again, with the connection of the room, at most once in
+  five minutes each.
+- **Who is away** (`cal.off`). Every open page gets the holidays and the leave of today and the seven days after it. Each
+  person's message is made for them, from the leave that the calendar would show them: where the house shows none, their own
+  and what the rules of leave let them read. The type is in it only where they may know it.
 - **Who changes what.** The maker, and holders of `board` for items they can see. An answer counts for the member whose socket
   sent it. The server checks the item, the rights, the room and the limits again for every change.
-- **Free times.** Anybody in the house can ask when up to 50 members have time. The answer says who is busy and when. It names the
-  appointment only if the one who asks may see it, and says "on leave" only where the calendar shows leave.
-- **The address for other programs** (`GET /api/cal/:id/:file`). Google Calendar, Apple and Outlook cannot sign in, so whoever
-  knows the address can read it. It is made only on request and holds 192 random bits. It shows the appointments, tasks and
-  leave of its owner, and the important dates and holidays of the house; never the leave of others or the notes of an item. A new
-  one or closing it ends the old one at once, and so does leaving the house. Requests are limited per network and house. Like
-  any address it can appear in the Worker's request logs, which only the operator can read.
+- **Free times.** Anybody in the house can ask when up to 50 members have time. The answer says who is busy and when, also
+  because of an appointment or leave in a team room. It names the appointment only if the one who asks may see it, and says
+  "on leave" only where the calendar would show them that leave.
+- **The address for other programs** (`GET /api/cal/:id/:file`). Google Calendar, Apple and Outlook cannot sign in, so
+  whoever knows the address can read it. It is made only on request and holds 192 random bits. It shows the appointments,
+  tasks, Trello cards and approved leave of its owner, and the important dates and holidays of the house; never the leave of
+  others or the notes of an item. A new one or closing it ends the old one at once, and so does leaving the house. Requests
+  are limited per network and house. Like any address it can appear in the Worker's request logs, which only the operator can
+  read.
 - **A single appointment as a file** (`GET /api/houses/:id/cal/:item`) needs the session of a member who can see it. Text in
   these files is escaped by the kernel (RFC 5545), so a title cannot add a line of its own.
 - **Limits.** 1,000 items in a house that are not over, 300 of one person, 200 guests, 200 single changes of one item, and 62
@@ -512,8 +525,9 @@ are optional: they stay off until an operator sets the secret or service that th
 
 - **Access.** All tools start off. The house owner and the separate per-room access list control reads and writes. Meeting
   locks, presence and house building permissions grant no access. Room admins can add members, enable sensitive tools and
-  publish. Only the owner grants admin roles. Personal check-ins, leave and overtime are restricted to the author and
-  admins. CRM and recruiting are admin only.
+  publish. Only the owner grants admin roles. Personal check-ins, overtime and requests for leave are restricted to the
+  author and admins. Once leave is approved, the people of the room see the name and the time in the [calendar](#calendar) of
+  the house, unless the house keeps leave out of it. CRM and recruiting are admin only.
 - **Office distance check.** It is optional, runs on the device and cannot prove attendance. The server stores the shared
   office point, never a worker's GPS reading.
 - **Erasure.** Author erasure follows reassigned tasks, removes authored records, clears cached integrations and
@@ -1271,18 +1285,20 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - **เอกสาร** JPG, PNG, WebP หรือ PDF ไฟล์ละไม่เกิน 10 MB ใบละ 5 ไฟล์ และบ้านละ 500 MB ไบต์แรกต้องตรงกับชนิดไฟล์ เก็บใน `FileDO` ของบ้าน แยกจากไฟล์ที่แชร์ และส่งพร้อม CSP แบบ sandbox ไฟล์ที่ยังไม่มีคำขอใดใช้เปิดได้เฉพาะคนอัปโหลด มีได้ครั้งละไม่เกิน 10 ไฟล์ และถูกทิ้งหลังหนึ่งวัน
 - **วันหยุดและการปรับวันลา** วันหยุดบริษัท (วันที่และชื่อ) ไม่ใช่ข้อมูลส่วนตัว การปรับวันลาคือการเพิ่มหรือลดวันของคนหนึ่ง พร้อมเหตุผลที่ต้องกรอกและผู้ปรับ อ่านได้เฉพาะคนนั้นกับผู้มี `forms`
 - **ใครลาบ้างและ CSV** ใช้ `leaveView` เช่นกัน มีแค่วัน ประเภท และสถานะ ไม่มีเหตุผล CSV เฉพาะผู้มี `leave.all` สร้างใน Worker ส่งเป็นข้อความ ไม่ใช่ลิงก์ และเซลล์ที่ขึ้นต้นเหมือนสูตรมีเครื่องหมาย `'` นำหน้า
-- **สิ่งที่ทั้งบ้านเห็น** [ปฏิทิน](#ปฏิทิน)แสดงการลาที่อนุมัติแล้วให้สมาชิกทุกคนเห็นชื่อ วันที่ และคำว่า “ลา” ผู้มี `forms` เลือกให้บอกประเภทด้วยหรือไม่แสดงเลยได้ ฟอร์มบอกเรื่องนี้ก่อนส่งคำขอ
+- **สิ่งที่ทั้งบ้านเห็น** [ปฏิทิน](#ปฏิทิน)แสดงการลาที่อนุมัติแล้วให้สมาชิกทุกคนเห็นชื่อ วันและเวลา และคำว่า “ลา” ในวันนั้นเห็นที่ชื่อ ห้อง และโต๊ะของคนนั้นด้วย ผู้มี `forms` เลือกให้บอกประเภทด้วยหรือไม่แสดงเลยได้ ฟอร์มบอกเรื่องนี้ก่อนส่งคำขอ คำขอที่ยังรออยู่ในปฏิทินของผู้ขอกับคนที่ต้องตอบเท่านั้น
 - **การลบ** การออกจากบ้าน ถูกเชิญออก หรือลบข้อมูลจะลบคำขอพร้อมบันทึกและเอกสาร การแจ้งเตือน การ์ด ที่ในทีม การตอบแทน และการปรับวันลาของคนนั้น และเอาชื่อออกจากรายชื่อผู้อนุมัติของใบที่ยังรอ (เจ้าของบ้านรับช่วงเมื่อไม่เหลือผู้อนุมัติ) สิ่งที่คนนั้นทำกับใบของคนอื่นยังอยู่โดยไม่มีชื่อและข้อความ ชื่อผู้ปรับในการปรับของคนอื่นถูกล้างเมื่อผู้ปรับถูกลบข้อมูล
 
 #### ปฏิทิน
 
-`apps/worker/src/house-calendar.ts`, `calendar-tasks.ts`, `calendar-routes.ts` ([ADR 0057](docs/adr/0057-house-calendar.md))
+`apps/worker/src/house-calendar.ts`, `calendar-tasks.ts`, `calendar-team.ts`, `calendar-off.ts`, `calendar-routes.ts` ([ADR 0057](docs/adr/0057-house-calendar.md), [ADR 0058](docs/adr/0058-calendar-leave-teams.md))
 
 - **สิ่งที่เก็บ** นัดหมายและวันสำคัญ (ชื่อ วัน เวลา สถานที่ ห้อง รายละเอียด การซ้ำ และเวลาเตือน) คนสร้าง คนที่ถูกชวนและคำตอบของแต่ละคน การแจ้งเตือน 100 รายการล่าสุดของแต่ละคน ใครรับสรุปของวัน และลิงก์ลับคนละหนึ่งลิงก์สำหรับคนที่ขอสร้าง อย่างอื่นในปฏิทินอ่านจากที่ที่ข้อมูลนั้นอยู่
 - **ใครเห็นอะไร** บ้านตัดสินให้แต่ละคนทุกครั้งที่ดู และไม่ส่งสิ่งที่คนนั้นไม่มีสิทธิ์เห็น รายการหนึ่งเปิดให้ทั้งบ้าน หรือเห็นเฉพาะคนสร้างกับคนที่ถูกชวน คนอื่นไม่เห็นรายการแบบหลัง ถ้านัดนั้นใช้ห้องประชุมจะเห็นแค่ว่ามีคนใช้ห้อง งานและสปรินต์ใช้สิทธิ์อ่านของบอร์ด โครงการใช้สิทธิ์ของโครงการ
+- **สิ่งที่มาจากพื้นที่ทีม** การ์ด Trello นัด แผนเนื้อหา และงานของห้องไปถึงคนใน[รายชื่อของห้อง](#พื้นที่ทีม)กับเจ้าของบ้าน และเฉพาะเครื่องมือที่เปิดใช้ในห้องนั้น การลาที่อนุมัติในห้องไปถึงคนของห้องเมื่อบ้านแสดงการลา และไปถึงเจ้าตัวกับผู้ดูแลห้องเสมอ เมื่อเปิดปฏิทิน ระบบอ่านบอร์ดของห้องที่คนนั้นเปิดได้ใหม่ด้วยการเชื่อมต่อของห้อง ไม่เกินหนึ่งครั้งต่อบอร์ดในห้านาที
+- **ใครลาวันนี้** (`cal.off`) ทุกหน้าที่เปิดอยู่ได้รับวันหยุดและการลาของวันนี้กับอีกเจ็ดวัน บ้านทำข้อความให้แต่ละคนแยกกัน จากการลาที่คนนั้นเห็นในปฏิทินได้ ถ้าบ้านไม่แสดงการลา จะมีแค่ของตัวเองกับใบที่กติกาการลาให้อ่านได้ ประเภทการลามีเฉพาะเมื่อคนนั้นรู้ได้
 - **ใครแก้อะไรได้** คนสร้าง และผู้มี `board` สำหรับรายการที่ตัวเองเห็น คำตอบนัดเป็นของสมาชิกที่ส่งมาทาง socket นั้นเสมอ และทุกครั้งที่แก้ เซิร์ฟเวอร์ตรวจรายการ สิทธิ์ ห้อง และขีดจำกัดใหม่
-- **การหาเวลาว่าง** ใครในบ้านก็ถามได้ว่าสมาชิกไม่เกิน 50 คนว่างเมื่อไร คำตอบบอกว่าใครไม่ว่างช่วงไหน บอกชื่อนัดเฉพาะเมื่อคนถามเห็นนัดนั้นได้ และบอกว่า “ลา” เฉพาะเมื่อปฏิทินของบ้านแสดงการลา
-- **ลิงก์สำหรับโปรแกรมอื่น** (`GET /api/cal/:id/:file`) Google Calendar, Apple และ Outlook เข้าสู่ระบบไม่ได้ ใครรู้ลิงก์จึงอ่านได้ ลิงก์สร้างเมื่อเจ้าตัวขอเท่านั้น และมีเลขสุ่ม 192 บิต ในนั้นมีนัด งาน และวันลาของเจ้าของลิงก์ กับวันสำคัญและวันหยุดของบ้าน ไม่มีวันลาของคนอื่นและไม่มีรายละเอียดของนัด เมื่อเปลี่ยนหรือปิดลิงก์ หรือออกจากบ้าน ลิงก์เดิมใช้ไม่ได้ทันที จำนวนคำขอจำกัดต่อเครือข่ายและต่อบ้าน ลิงก์นี้อาจปรากฏใน log คำขอของ Worker เหมือนที่อยู่อื่น ซึ่งอ่านได้เฉพาะผู้ดูแลระบบ
+- **การหาเวลาว่าง** ใครในบ้านก็ถามได้ว่าสมาชิกไม่เกิน 50 คนว่างเมื่อไร คำตอบบอกว่าใครไม่ว่างช่วงไหน รวมถึงเพราะนัดหรือการลาในพื้นที่ทีม บอกชื่อนัดเฉพาะเมื่อคนถามเห็นนัดนั้นได้ และบอกว่า “ลา” เฉพาะเมื่อปฏิทินแสดงการลานั้นให้คนถามเห็น
+- **ลิงก์สำหรับโปรแกรมอื่น** (`GET /api/cal/:id/:file`) Google Calendar, Apple และ Outlook เข้าสู่ระบบไม่ได้ ใครรู้ลิงก์จึงอ่านได้ ลิงก์สร้างเมื่อเจ้าตัวขอเท่านั้น และมีเลขสุ่ม 192 บิต ในนั้นมีนัด งาน การ์ด Trello และวันลาที่อนุมัติแล้วของเจ้าของลิงก์ กับวันสำคัญและวันหยุดของบ้าน ไม่มีวันลาของคนอื่นและไม่มีรายละเอียดของนัด เมื่อเปลี่ยนหรือปิดลิงก์ หรือออกจากบ้าน ลิงก์เดิมใช้ไม่ได้ทันที จำนวนคำขอจำกัดต่อเครือข่ายและต่อบ้าน ลิงก์นี้อาจปรากฏใน log คำขอของ Worker เหมือนที่อยู่อื่น ซึ่งอ่านได้เฉพาะผู้ดูแลระบบ
 - **นัดเดียวเป็นไฟล์** (`GET /api/houses/:id/cal/:item`) ต้องใช้ session ของสมาชิกที่เห็นนัดนั้นได้ ข้อความในไฟล์ถูกแปลงอักขระพิเศษใน Rust ตาม RFC 5545 ชื่อนัดจึงแทรกบรรทัดของตัวเองไม่ได้
 - **ขีดจำกัด** บ้านละ 1,000 รายการที่ยังไม่จบ คนละ 300 รายการ แขก 200 คน การแก้เฉพาะครั้ง 200 ครั้งต่อรายการ และดูได้ครั้งละ 62 วันหรือ 1,500 รายการ การดู การหาเวลาว่าง และการแก้ที่ใช้ห้องประชุม ใช้โควตาร่วมกับ[การค้นหาอื่น](#การจำกัดอัตรา-rate-limit) การแจ้งเตือนที่คนหนึ่งใส่ในกระดิ่งของคนอื่นมีโควตาเช่นกัน คือ 2,000 รายการในคราวเดียว คืนวินาทีละ 20 รายการ
 - **การลบ** รายการที่จบไปเกินสองปีถูกลบเมื่อมีคนเพิ่มรายการใหม่ การออกจากบ้านหรือถูกเชิญออกลบคำตอบ การแจ้งเตือน ลิงก์ และค่าตั้งของคนนั้น สิ่งที่คนนั้นสร้างยังอยู่กับบ้าน ยกเว้นรายการที่ไม่มีคนอื่นเห็น การลบข้อมูลลบรายการเหล่านั้นด้วย พร้อมทุกการแจ้งเตือนที่พูดถึงมัน
@@ -1297,7 +1313,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 
 [คู่มือ](docs/team-hub.md), [ADR 0031](docs/adr/0031-team-hub.md)
 
-- **การเข้าถึง** เริ่มต้นปิดทุกเครื่องมือ ตรวจสิทธิ์อ่านและเขียนจากเจ้าของบ้านและรายชื่อเฉพาะห้อง การล็อกห้อง การอยู่ในห้อง หรือสิทธิ์สร้างห้องไม่ได้ให้สิทธิ์โครงการ ผู้ดูแลห้องเพิ่มสมาชิก เปิดเครื่องมือที่มีข้อมูลอ่อนไหวและส่งข้อมูลออกได้ เจ้าของบ้านเท่านั้นที่แต่งตั้งผู้ดูแล การลงเวลา ลา และล่วงเวลาเห็นได้เฉพาะเจ้าตัวกับผู้ดูแล ดีลและการรับสมัครจำกัดเฉพาะผู้ดูแล
+- **การเข้าถึง** เริ่มต้นปิดทุกเครื่องมือ ตรวจสิทธิ์อ่านและเขียนจากเจ้าของบ้านและรายชื่อเฉพาะห้อง การล็อกห้อง การอยู่ในห้อง หรือสิทธิ์สร้างห้องไม่ได้ให้สิทธิ์โครงการ ผู้ดูแลห้องเพิ่มสมาชิก เปิดเครื่องมือที่มีข้อมูลอ่อนไหวและส่งข้อมูลออกได้ เจ้าของบ้านเท่านั้นที่แต่งตั้งผู้ดูแล การลงเวลา ล่วงเวลา และคำขอลาเห็นได้เฉพาะเจ้าตัวกับผู้ดูแล เมื่ออนุมัติการลาแล้ว คนของห้องเห็นชื่อและเวลาใน[ปฏิทิน](#ปฏิทิน)ของบ้าน ยกเว้นบ้านที่ไม่ให้ปฏิทินแสดงการลา ดีลและการรับสมัครจำกัดเฉพาะผู้ดูแล
 - **การตรวจระยะจากออฟฟิศ** เป็นตัวเลือก ทำในเครื่องและใช้ยืนยันการมาทำงานไม่ได้ เซิร์ฟเวอร์เก็บจุดออฟฟิศที่ตั้งไว้ ไม่มีพิกัดพนักงาน
 - **การลบ** เมื่อลบข้อมูลส่วนบุคคลจะตามลบงานที่เคยส่งต่อ รายการที่สร้าง แคชภายนอก และยกเลิกหลักฐานตรวจรุ่นที่เกี่ยวข้อง ถอนสิทธิ์แล้วล้างคำขอส่วนตัว บัญชีที่ระบุ เวลาว่าง และการเข้าถึง ปิดเครื่องมือแล้วข้อมูลหลักยังอยู่แต่ซ่อนไว้จนกว่าจะเปิดใหม่
 - **ผู้ช่วยโครงการและค้นหาความรู้** ทำงานในอุปกรณ์จากข้อมูลงาน บันทึกประชุมบางส่วน คลังความรู้ การรับเรื่อง ลิงก์ และผลตรวจงานที่มีสิทธิ์เห็นจากเครื่องมือที่เปิดใช้ ไม่มีการส่งคำค้นหรือข้อมูลโครงการไปยังบริการ AI ภายนอก ตรวจข้อเสนอแนะก่อนใช้ ข้อมูลที่นำไปบันทึกหรือเผยแพร่จะใช้สิทธิ์และระยะเวลาเก็บของปลายทาง

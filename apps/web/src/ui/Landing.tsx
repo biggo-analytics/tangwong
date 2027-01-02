@@ -252,6 +252,7 @@ export function Landing({ invited }: { invited: boolean }) {
   if (!invited) return <Welcome />;
   const params = new URLSearchParams(location.search);
   const visitor = params.has('visit');
+  const memberLink = !visitor && !params.get('invite') && params.has('event');
   return (
     <main class="outside lobby onboard">
       <OutsideHead>
@@ -260,23 +261,33 @@ export function Landing({ invited }: { invited: boolean }) {
       <div class="onboard-body">
         <div class="onboard-intro">
           <h1>
-            {visitor ? t('รับเชิญเป็นแขกชั่วคราว', 'Temporary guest invitation') : t('มีคนชวนคุณเข้าบ้าน', 'You are invited')}
+            {memberLink
+              ? t('เปิดนัดของสมาชิกบ้าน', 'Open a house event')
+              : visitor
+                ? t('รับเชิญเป็นแขกชั่วคราว', 'Temporary guest invitation')
+                : t('มีคนชวนคุณเข้าบ้าน', 'You are invited')}
           </h1>
           <p>
-            {visitor
+            {memberLink
               ? t(
-                  'ตั้งชื่อแล้วรอเจ้าภาพอนุมัติ คุณจะเข้าร่วมเฉพาะวงนี้ ไม่มีสิทธิ์สมาชิกบ้าน',
-                  'Choose your name and wait for host approval. Access is for this session only.',
+                  'เปิดลิงก์นี้ในเบราว์เซอร์ที่ใช้เข้าบ้าน หรือเข้าสู่ระบบด้วยบัญชีเดิม หากยังไม่เป็นสมาชิก ให้ขอลิงก์ชวนเข้าบ้านจากผู้จัดแล้วเปิดลิงก์นัดอีกครั้ง',
+                  'Open this link in the browser you use for this house or sign in with your usual account. New here? Ask the organizer for a house invite, join, then reopen the event link.',
                 )
-              : t('ตั้งชื่อก่อนแล้วเข้าได้เลย', 'Enter a name to join the house.')}{' '}
-            {!visitor && appDescription()}
+              : visitor
+                ? t(
+                    'ตั้งชื่อแล้วรอเจ้าภาพอนุมัติ คุณจะเข้าร่วมเฉพาะวงนี้ ไม่มีสิทธิ์สมาชิกบ้าน',
+                    'Choose your name and wait for host approval. Access is for this session only.',
+                  )
+                : t('ตั้งชื่อก่อนแล้วเข้าได้เลย', 'Enter a name to join the house.')}{' '}
+            {!visitor && !memberLink && appDescription()}
           </p>
         </div>
         {params.has('invite') && !visitor && <StartGoal />}
-        <ProfileForm title={t('คุณชื่ออะไร', 'What is your name?')} />
+        {!memberLink && <ProfileForm title={t('คุณชื่ออะไร', 'What is your name?')} />}
         <div class="onboard-or">
           <SignInButtons next={location.pathname + location.search} />
         </div>
+        {memberLink && <a href="/">{t('กลับหน้าแรก', 'Home')}</a>}
         <DisplayOptions hideLanguage />
         <CookieNote />
       </div>

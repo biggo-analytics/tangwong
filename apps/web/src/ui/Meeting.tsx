@@ -1,3 +1,4 @@
+import { HELP } from '../lib/manual';
 import '../styles/meeting.css';
 import {
   currentTurn,
@@ -27,7 +28,6 @@ import * as A from '../art/art.js';
 import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
-import { HELP } from '../lib/manual';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { moveInOrder, orderInRoom, toggleInOrder } from '../lib/standup-order';
@@ -38,6 +38,7 @@ import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, CallVoice, Video } from './Call';
+import { CameraSwitch } from './CameraSwitch';
 import { ConfirmButton, HelpButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
@@ -137,6 +138,7 @@ export function MeetCard({
   const seminar = liveStage(house, zone);
   const now = house.serverNow();
   const booking = house.office.value.bookings.find((b) => b.zone === zone && b.end > now);
+  const { who, tag, line } = house.off.value;
   useVisibleTick(daily || booking || seminar ? 30_000 : null);
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLElement>(null);
@@ -163,6 +165,11 @@ export function MeetCard({
         <span class="prow-n">
           <Icon name="meet" />
           <b>{name}</b>
+          {tag && (
+            <em class={who.size ? 'offm' : 'offm day'} title={line?.join(' · ')}>
+              {tag}
+            </em>
+          )}
         </span>
         <button
           type="button"
@@ -572,6 +579,7 @@ export function MeetingRoom(props: {
           <Icon name={media.cam.value ? 'cam' : 'camOff'} />
           <small>กล้อง</small>
         </button>
+        <CameraSwitch media={media} class="cb" label />
         {CAN_SHARE_SCREEN && (
           <button
             type="button"
@@ -1502,6 +1510,7 @@ function StandupPanel(props: {
             <Icon name="timer" />
             เริ่ม Daily standup ({inRoom.length + 1} คน)
           </button>
+          {house.off.value.line && <p>{house.off.value.line.join(' · ')}</p>}
           <p class="muted">ผลัดกันเล่าคนละรอบว่าทำอะไรแล้ว จะทำอะไรต่อ และติดอะไรบ้าง ถ้ามาไม่ทัน เขียนอัปเดตล่วงหน้าได้</p>
         </div>
         {editor}

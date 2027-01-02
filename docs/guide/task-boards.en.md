@@ -286,8 +286,9 @@ every view.
 
 - **บอร์ด** (board): the columns.
 - **ตาราง** (table): a line for each card with all fields. Change values in place and press a heading to sort.
-- **ปฏิทิน** (calendar): a month or a week. Drag a card to another day, or drag one from **ยังไม่มีวันที่** (no date
-  yet) onto a day. Press a day to see its cards or add one.
+- **ปฏิทิน** (calendar): a month or a week. Drag a card to another day, or drag one from **ยังไม่มีวันที่** (no date yet) onto a day.
+  Press a day to see its cards or add one. Holidays of the house have their name, and a cup with a number shows how many
+  people of the board are on leave, so you see it before you set a date.
 - **ไทม์ไลน์** (timeline): bars from the start day to the due day, grouped by column, person or label, at the scale of a
   week, a month or a quarter. Drag a bar to move it, or its end to make it longer or shorter.
 - **สรุป** (summary): what is open, finished, late and due within 7 days; open work by column, person and label; the

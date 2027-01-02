@@ -62,7 +62,8 @@ export function checkGameModule<S, R extends RulesShape>(m: Module<S, R>, o: Che
   const rules = o.rules ?? m.rules.defaults;
   const parsed = v.safeParse(m.rules.schema, rules);
   if (!parsed.success) fail(`rules do not pass their own schema: ${parsed.issues[0]?.message}`);
-  if (m.rules.check?.(rules)) fail(`rules fail their own check: ${m.rules.check(rules)?.code}`);
+  const rejection = m.rules.check?.(rules);
+  if (rejection) fail(`rules fail their own check: ${rejection.code}`);
 
   const first = play(m, o, rules, fail);
   // the same seed must give the same game: no Date.now, no Math.random inside the module

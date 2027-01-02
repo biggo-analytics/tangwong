@@ -3,7 +3,6 @@
 // alternating with cream. Returned as data URLs, drawn once and cached.
 /* eslint-disable */
 const CHIP = { w: '#E4DED2', r: '#B5493F', b: '#4A73A8', g: '#4E8F62', k: '#3A3450', y: '#C9A24A' };
-const CW = 16;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function shade(hex, k) {
@@ -78,76 +77,6 @@ function softOutline(src) {
   d.data.set(o);
   g.putImageData(d, 0, 0);
   return c;
-}
-
-/** A stack of wide flat chips; `cols` lists the chips from the top down. */
-function chipStack(cols) {
-  const n = cols.length;
-  const CREAM = ramp('#EFE9DC');
-  const face = ramp(CHIP[cols[0]]);
-  // an oval 16 wide and 7 tall; every column knows where the oval's top and bottom are
-  const cy = 3;
-  const half = (x, rx, ry) => {
-    const d = (x + 0.5 - CW / 2) / rx;
-    return Math.abs(d) >= 1 ? -1 : ry * Math.sqrt(1 - d * d);
-  };
-  const topOf = (x) => Math.round(cy - half(x, 8, 3.5));
-  const botOf = (x) => Math.round(cy + half(x, 8, 3.5));
-  const c = draw(CW, 8 + n * 3, (R) => {
-    // edges follow the curve of the oval's front, bottom chip first
-    for (let k = n - 1; k >= 0; k--) {
-      const ck = ramp(CHIP[cols[k]]);
-      for (let x = 0; x < CW; x++) {
-        const y = botOf(x) + 1 + k * 3;
-        const white = Math.floor((x + (k % 2) * 2) / 3) % 2 === 1;
-        R(x, y, 1, 1, white ? CREAM.c : ck.c);
-        R(x, y + 1, 1, 1, white ? CREAM.lo : ck.lo);
-        if (x > 0 && x < CW - 1) R(x, y + 2, 1, 1, ck.dk);
-      }
-    }
-    // the round face of the top chip
-    for (let x = 0; x < CW; x++) R(x, topOf(x), 1, botOf(x) - topOf(x) + 1, face.c);
-    for (const x of [5, 6, 9, 10]) R(x, topOf(x), 1, 1, CREAM.c);
-    for (const x of [3, 4, 11, 12]) R(x, botOf(x), 1, 1, CREAM.c);
-    R(0, cy - 1, 1, 2, CREAM.c);
-    R(CW - 1, cy - 1, 1, 2, CREAM.c);
-    // inlay: a darker ring and a light centre
-    for (let x = 3; x < CW - 3; x++) {
-      const h = half(x, 5, 2);
-      if (h < 0) continue;
-      const t = Math.round(cy - h);
-      const bt = Math.round(cy + h);
-      R(x, t, 1, bt - t + 1, face.dk);
-      if (bt - t >= 2) R(x, t + 1, 1, bt - t - 1, face.hi);
-    }
-    R(7, cy - 1, 2, 1, CREAM.c);
-  });
-  return c && softOutline(c);
-}
-
-export function chipStackSize(n) {
-  return { w: CW + 2, h: 8 + n * 3 + 2 };
-}
-
-const cache = new Map();
-/** Data URL of a stack of chips, drawn once. `cols` lists the chips from the top down. */
-export function chipStackURL(cols) {
-  const key = cols.join('');
-  if (!cache.has(key)) {
-    let url = '';
-    try {
-      const c = cols.length ? chipStack(cols) : null;
-      url = c ? c.toDataURL() : '';
-    } catch {
-      url = '';
-    }
-    cache.set(key, url);
-  }
-  return cache.get(key);
-}
-/** Data URL of one chip lying flat. */
-export function chipURL(col) {
-  return chipStackURL([col]);
 }
 
 /**

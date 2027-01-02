@@ -153,7 +153,7 @@ export function PokForm({ r, set }: RulesFormProps<HouseRules>) {
         unit="ที่"
         value={r.maxSeats}
         min={2}
-        max={9}
+        max={10}
         onChange={(v) => set({ maxSeats: v })}
       />
       <Seg

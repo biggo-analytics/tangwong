@@ -1,6 +1,6 @@
 # 0057: One calendar for the house
 
-- Status: Accepted · 2027-01-01 · Changes ADR 0043 on who sees leave
+- Status: Accepted · 2027-01-01 · Changes ADR 0043 on who sees leave · Extended by ADR 0058
 
 [ภาษาไทย](0057-house-calendar.md)
 

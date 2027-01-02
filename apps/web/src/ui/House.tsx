@@ -20,7 +20,7 @@ import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
-import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf } from '../games';
+import { gamesAtSpot, installed, installedAtSpot, installedForTable } from '../games';
 import type { TableVoice } from '../games/kit';
 import { TableContext } from '../games/kit/Watchers';
 import { ApiError, api, errorText } from '../lib/api';
@@ -42,10 +42,10 @@ import { covered } from '../lib/covered';
 import { dndNote, dndOn } from '../lib/dnd';
 import { entryPlan } from '../lib/entry-plan';
 import { freshMembers } from '../lib/fresh-members';
-import { HouseSession, takeOverNext } from '../lib/house';
+import { HouseSession, type LeaveGoal, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
-import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
+import { endLoanVisit, loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
 import { HELP, manualAt, openManual } from '../lib/manual';
 import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MediaPrivacy } from '../lib/media-privacy';
@@ -77,7 +77,7 @@ import { BoardSetCard } from './BoardSetCard';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
 import { CallerCard } from './CallerCard';
 import { CarHud } from './CarHud';
-import { ConfirmButton, Icon, Modal, type Panel, PanelContext, Portrait } from './common';
+import { ConfirmButton, Icon, Modal, OffMark, type Panel, PanelContext, Portrait } from './common';
 import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
@@ -134,6 +134,7 @@ const FridgeMenu = lazyOf(() => import('./FridgeMenu').then((m) => m.FridgeMenu)
 const DrawGuessModal = lazyOf(() => import('./DrawGuessModal').then((m) => m.DrawGuessModal), null);
 const Manual = lazyOf(() => import('./Manual').then((m) => m.Manual), null);
 const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
+const OffLine = lazyOf(() => import('./OffDays').then((m) => m.OffLine), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 
 import { parseTaskParam } from './tasks/link';
@@ -386,8 +387,6 @@ const HOUSE_ERRORS: Record<string, string> = {
   badge_locked: 'ยังไม่ได้รับเข็มกลัดนี้',
   thanks_target: 'ส่งคำขอบคุณได้เฉพาะเพื่อนในบ้านนี้',
   thanks_today: 'วันนี้ขอบคุณแล้ว ส่งอีกครั้งได้หลังเที่ยงคืนเวลาไทย',
-  set_restricted: 'ให้ผู้จัดการโต๊ะเปิดวงและล้างรายชื่อบล็อกก่อนลบโต๊ะหรือห้องนี้',
-  set_playing: 'รอให้จบเกมก่อนลบโต๊ะนี้',
   set_no_table: 'วงเกมนี้เต็มแล้ว ลบโต๊ะเดิมก่อนเพิ่มโต๊ะใหม่',
   desk_full: 'โต๊ะเต็มแล้ว เอาของออกก่อน',
   off_desk: 'วางนอกโต๊ะไม่ได้',
@@ -446,6 +445,13 @@ function TalkRow(p: { talking: () => boolean; row: (talking: boolean) => Compone
   return <>{p.row(p.talking())}</>;
 }
 
+/** Put the chat away at the moment `screen` opens (and each time it changes to another one). */
+function useCloseAsOpens(screen: unknown, close: () => void) {
+  useEffect(() => {
+    if (screen) close();
+  }, [screen]);
+}
+
 function GameScreen(p: {
   table: string;
   houseId: string;
@@ -496,6 +502,8 @@ function HouseShell({ view }: { view: HouseView }) {
   /** I am talking to someone right now (the same test as the green ring on my own map tile). */
   const meTalking = useComputed(() => mesh.remote.value.size > 0 && media.mic.value && media.loud.value);
   /** The desk card (a tapped office chair) and where it was tapped. */
+  /** The games window was opened by ตั้งวงใหม่: a card opens another table instead of joining one. */
+  const freshTable = useRef(false);
   const deskCard = useSignal<{ chair: number; x: number; y: number } | null>(null);
   /** The card of a tapped room name plate, and where it was tapped. */
   const plateCard = useSignal<{ room: number; x: number; y: number } | null>(null);
@@ -600,7 +608,7 @@ function HouseShell({ view }: { view: HouseView }) {
   // the leave form (ADR 0043): in the “อื่น ๆ” menu and as /ลา once the house uses it (or for who may set it up)
   const leaveBadge = house.lvBadge.value;
   const leaveOn = leaveBadge.on || house.can('forms');
-  const openLeave = (at: number | 'inbox' | 'form') => {
+  const openLeave = (at: LeaveGoal) => {
     house.openLeave.value = at;
     modal.value = 'leave';
   };
@@ -707,6 +715,11 @@ function HouseShell({ view }: { view: HouseView }) {
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  /** Going to another screen puts the chat panel away, so it never stays on top of it. */
+  const closeChat = () => {
+    chatOpen.value = false;
+    house.chatOpen = false;
+  };
   // "ระหว่างที่คุณไม่อยู่": once per visit, after the welcome data is in, when I was away for over 3 hours and something happened
   const awayDone = useRef(false);
   const awayReady = house.status.value === 'open';
@@ -929,6 +942,7 @@ function HouseShell({ view }: { view: HouseView }) {
           const person = house.roster.peek().find((p) => p.uid === uid);
           if (person) return askTalk(person.sid);
         }
+        if (tab === 'cal') return goNotice({ k: 'cal', id: 0 });
         openActivity(tab);
       },
       onGameTag: (t) => tagRef.current?.(t),
@@ -1101,21 +1115,20 @@ function HouseShell({ view }: { view: HouseView }) {
     (display === 'map' || display === 'office') &&
     !house.area.value &&
     (house.map.value === 'v1' || house.layout.value.rooms.some((r) => r.meet));
-  useEffect(() => {
-    if (!world || !showProjects) return;
-    let active = true;
-    let stop: (() => void) | undefined;
-    void import('../world/project-lamps').then(
-      ({ projectLamps }) => {
-        if (active) stop = projectLamps(house, world);
-      },
-      () => {}, // Losing the optional indicators must leave the map usable offline.
-    );
-    return () => {
-      active = false;
-      stop?.();
-    };
-  }, [house, world, showProjects]);
+  useEffect(
+    () =>
+      world && showProjects
+        ? optional(import('../world/project-lamps'), (m) => m.projectLamps(house, world))
+        : undefined,
+    [house, world, showProjects],
+  );
+  // who is on leave, and holidays (ADR 0058): fetched only while something is off in the coming days
+  const someOff = house.offDays.value.length > 0;
+  useEffect(
+    () => (world && someOff ? optional(import('./OffDays'), (m) => m.watchOff(house, members, world)) : undefined),
+    [house, world, someOff],
+  );
+  const offLine = house.off.value.line && <OffLine house={house} onOpen={() => goNotice({ k: 'cal', id: 0 })} />;
   // a panel or dialog takes the screen: the song list closes (it floats above everything), the music plays on
   const covering = modal.value !== null || !!activityTab.value;
   useEffect(() => {
@@ -1563,6 +1576,7 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(() => {
     void loadLoans(view.id)
       .then((list) => {
+        if (myLoans.peek()?.list !== list) return;
         const offers = offersFor(self.uid, list).length;
         const late = list.filter((l) => l.overdue && l.borrower === self.uid).length;
         if (offers) {
@@ -1574,11 +1588,12 @@ function HouseShell({ view }: { view: HouseView }) {
       .catch(() => undefined);
     house.onLoan = (n) => {
       if (!dndOn()) toast(loanText(n), 4000);
-      void loadLoans(view.id).catch(() => undefined);
+      void loadLoans(view.id, true).catch(() => undefined);
       if (n.ev === 'accept' || n.ev === 'repay') void refreshChips();
     };
     return () => {
       house.onLoan = undefined;
+      endLoanVisit();
     };
   }, [house]);
   // a private message nobody is looking at: a toast and an entry in the notices
@@ -1731,8 +1746,6 @@ function HouseShell({ view }: { view: HouseView }) {
     house.lastError.value = null;
     const text = HOUSE_ERRORS[code] ?? world?.gates?.errors[code];
     if (text) toast(text);
-    // a delete the house turned down: the "ลบแล้ว เลิกทำ" bar must not stay
-    if (code === 'set_playing' || code === 'set_restricted') clearDecorUndo();
   }, [house.lastError.value]);
 
   // the daily standup time (of the built-in meeting room or any built one): remind everyone who has the house open
@@ -1999,6 +2012,26 @@ function HouseShell({ view }: { view: HouseView }) {
     toast(`ขอให้เจ้าของบ้านหรือผู้ช่วยดูแลเปิดวง${label}ก่อน`);
   };
 
+  /** ตั้งวงใหม่: open another table of this game and go straight to it. A full game shows the list instead. */
+  const newTable = (game: string) => {
+    if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
+    const g = installed(game);
+    if (!g) return;
+    const { name, maxTables } = g.module;
+    if (house.tables.value.filter((t) => t.game === game).length >= maxTables) {
+      toast(`วง${name}เต็มแล้ว (${maxTables} วง) เลือกเข้าวงจากรายการ`);
+      modal.value = 'gallery';
+      return;
+    }
+    api
+      .addTable(view.id, game, undefined, g.module.rules.defaults as object)
+      .then((t) => {
+        toast(`เปิด${t.name}ให้ทุกคนในบ้านแล้ว`);
+        enter(t);
+      })
+      .catch((e) => toast(errorText(e)));
+  };
+
   // room ownership: the knock sound, being sent back from a locked room, and the house's refusals
   useEffect(() => {
     house.onKnock = (from) => callTell('knock', uidOf(from), nameOf(from));
@@ -2227,6 +2260,19 @@ function HouseShell({ view }: { view: HouseView }) {
     },
     [],
   );
+  // Each screen closes the chat as it opens, and only then: chat opened afterwards (a message from a card) stays.
+  // The break reminder opens by itself, so it leaves the chat alone.
+  const page = modal.value === 'break' ? null : modal.value;
+  useCloseAsOpens(page, closeChat);
+  // the menus of the bottom bar too; the bell hangs from the top bar and leaves the chat as it is
+  useCloseAsOpens(pop.value === 'bell' ? null : pop.value, closeChat);
+  useCloseAsOpens(activityTab.value, closeChat);
+  useCloseAsOpens(callOpen.value, closeChat);
+  useCloseAsOpens(meetingOpen, closeChat);
+  useCloseAsOpens(table.value, closeChat);
+  useCloseAsOpens(profileOpen.value, closeChat);
+  useCloseAsOpens(decorOpen, closeChat);
+  useCloseAsOpens(buildOpen, closeChat);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({
     privacy,
@@ -2295,6 +2341,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!w) return;
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
     if (modal.peek() === 'meet') modal.value = null;
+    closeChat();
     if (homeFirst(() => enterMeeting(mode, zoneId))) return;
     w.visitLevel(null);
     const inside = w.zone.value.id === zoneId;
@@ -2375,6 +2422,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   {media.fx.value && <FxBadge fx={media.fx.value} />}
                 </b>
                 <span>
+                  <OffMark house={house} uid={self.uid} />
                   {talking ? 'กำลังพูด' : label.value || STATUS_TEXT[status.value]}
                   {spotOf(zone.id) ? ` · ${spotOf(zone.id)}` : ''}
                 </span>
@@ -2412,6 +2460,7 @@ function HouseShell({ view }: { view: HouseView }) {
             {e.fx && <FxBadge fx={e.fx} />}
           </b>
           <span>
+            <OffMark house={house} uid={e.uid} />
             {talking ? 'กำลังพูด' : e.label || (STATUS_TEXT[e.status] ?? '')}
             {e.call ? ' · ในคอล' : ''}
             {spotOf(e.zone) ? ` · ${spotOf(e.zone)}` : ''}
@@ -2757,11 +2806,6 @@ function HouseShell({ view }: { view: HouseView }) {
         ? 'หยุดแชร์'
         : prompt?.[1];
   const tablesLive = house.tables.value;
-  /**
-   * Tables of games with no place on the map (หาสายลับ): the gallery lists them on their own. The table of a placed set
-   * (the spy sofa set) is listed only while a round is running, so the others can join or watch from the list.
-   */
-  const partyTables = tablesLive.filter((t) => !spotActOf(t.game) && (!setTableIds.has(t.table) || t.live));
   /** The game of a room (spot) with the tables it lists: the first house's game spots, and the lawn that offers several games. */
   const gameAt = (zid: string) => {
     const area = home.gameAreas.find((z) => z.id === zid);
@@ -2778,6 +2822,12 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!game || !act) return [];
     return [{ id, room: roomName(here.length > 1 ? id : roomOf(id)), tables, act, shared: here.length > 1 }];
   });
+  /**
+   * Tables no room of the map lists (หาสายลับ, or a game whose spot this house does not have): the gallery lists them on
+   * their own. The table of a placed set is listed only while a round is running, so the others can join or watch.
+   */
+  const inRooms = new Set(spots.flatMap((s) => s.tables.map((t) => t.table)));
+  const partyTables = tablesLive.filter((t) => !inRooms.has(t.table) && (!setTableIds.has(t.table) || t.live));
   const drawers = (house.dg.value?.players ?? []).filter((p) => p.here).map((p) => p.name);
   const playing =
     [...spots.flatMap((s) => s.tables), ...partyTables].filter((t) => t.players.length > 0).length +
@@ -2991,6 +3041,7 @@ function HouseShell({ view }: { view: HouseView }) {
               {navButtons('')}
             </nav>
             <div class="side-scroll" ref={sideRef}>
+              {offLine}
               <NextEvent house={house} onOpen={(id) => goNotice({ k: 'events', id })} />
               <div class="side-h">
                 <h2>ห้อง</h2>
@@ -3046,6 +3097,7 @@ function HouseShell({ view }: { view: HouseView }) {
                         <div class="pinfo">
                           <b>{m.name}</b>
                           <span>
+                            <OffMark house={house} uid={m.uid} />
                             {house.house.value?.owner === m.uid
                               ? 'เจ้าของบ้าน'
                               : house.isCoOwner(m.uid)
@@ -3182,6 +3234,7 @@ function HouseShell({ view }: { view: HouseView }) {
               </>
             }
             house={house}
+            off={offLine}
             media={media}
             mesh={mesh}
             rooms={[...sharedZones, ...privZones]
@@ -3194,7 +3247,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   meeting,
                   name:
                     room?.priv && room.owner
-                      ? plateText(room)
+                      ? house.named(plateText(room), room.owner)
                       : id === 'yard' && layoutNow.corridors.length
                         ? home.fused || !home.base
                           ? 'ทางเดิน'
@@ -4127,7 +4180,15 @@ function HouseShell({ view }: { view: HouseView }) {
                 house.chatOpen = true;
               }}
             />
-            <button type="button" class="dk accent" aria-label="ตั้งวง" onClick={() => (modal.value = 'games')}>
+            <button
+              type="button"
+              class="dk accent"
+              aria-label="ตั้งวง"
+              onClick={() => {
+                freshTable.current = false;
+                modal.value = 'games';
+              }}
+            >
               <Icon name="cards" />
               <small>ตั้งวง</small>
             </button>
@@ -4208,8 +4269,15 @@ function HouseShell({ view }: { view: HouseView }) {
             canCreate={house.can('tables')}
             drawers={drawers}
             onClose={() => (modal.value = null)}
+            onCloseTable={(t) =>
+              void api
+                .removeTable(view.id, t.table)
+                .then(() => toast(`ปิด${t.name}แล้ว`))
+                .catch((e) => toast(errorText(e)))
+            }
             onNew={() => {
               sideOpen.value = false;
+              freshTable.current = true;
               modal.value = 'games';
             }}
             onEnter={(t) => {
@@ -4237,7 +4305,8 @@ function HouseShell({ view }: { view: HouseView }) {
           onClose={() => (modal.value = null)}
           tables={tablesLive}
           drawers={drawers}
-          onPlay={openGame}
+          fresh={freshTable.current}
+          onPlay={freshTable.current ? newTable : openGame}
           onBoard={() => (modal.value = 'drawguess')}
         />
         {activityTab.value === 'seasons' ? (
@@ -4491,6 +4560,22 @@ function HouseShell({ view }: { view: HouseView }) {
   );
 }
 
+/** Start a part of the map that loads on its own. Losing it must leave the map usable offline. */
+function optional<M>(load: Promise<M>, start: (m: M) => () => void) {
+  let active = true;
+  let stop: (() => void) | undefined;
+  load.then(
+    (m) => {
+      if (active) stop = start(m);
+    },
+    () => {},
+  );
+  return () => {
+    active = false;
+    stop?.();
+  };
+}
+
 let marksFor: MeetView | null = null;
 let marksCache: MeetMarks | null = null;
 /** What the map draws over avatars in the meeting room; rebuilt only when the meeting changes. */
@@ -4581,7 +4666,10 @@ function PersonMenu(props: {
         <Portrait pid={pidOf(e.uid)} />
         <div>
           <b>{e.name}</b>
-          <span>{roleLabel(h, e.uid, 'เจ้าของบ้าน') || 'สมาชิก'}</span>
+          <span>
+            <OffMark house={h} uid={e.uid} />
+            {roleLabel(h, e.uid, 'เจ้าของบ้าน') || 'สมาชิก'}
+          </span>
           {owed && <span class="pp-owe">{owed}</span>}
         </div>
         <button type="button" class="icon-btn" aria-label="ปิด" onClick={props.onClose}>

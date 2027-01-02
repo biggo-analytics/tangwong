@@ -137,14 +137,15 @@ describe('checkGameModule', () => {
     expect(() => checkGameModule(broken({ view: (s) => s }), { secrets: secret })).toThrow('can see');
   });
 
-  it('catches randomness that does not come from ctx', () => {
-    const random = broken({
+  it('catches a game using state outside ctx even when both runs use the same seed', () => {
+    let counter = 0;
+    const impure = broken({
       apply: (s, a, ctx) => {
         const r = apply(s, a, ctx);
-        return r.ok && a.t === 'start' ? accept({ ...r.state, secret: Math.floor(Math.random() * 1e9) }) : r;
+        return r.ok && a.t === 'start' ? accept({ ...r.state, secret: ++counter }) : r;
       },
     });
-    expect(() => checkGameModule(random)).toThrow('same seed');
+    expect(() => checkGameModule(impure)).toThrow('same seed');
   });
 
   it('catches chips that appear or vanish', () => {
@@ -190,12 +191,19 @@ describe('checkGameModule', () => {
       },
     });
     expect(checkGameModule(quiet, { rounds: 2 }).rounds).toBe(2);
-    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(calls).toEqual([0, 1, 0, 1]);
+  });
+
+  it('checks the rules once and reports the original rejection code', () => {
+    let calls = 0;
+    const check = () => reject(`rule_${++calls}`, 'no');
+    const invalid = broken({ rules: { ...good.rules, check } });
+    expect(() => checkGameModule(invalid)).toThrow('rules fail their own check: rule_1');
+    expect(calls).toBe(1);
   });
 
   it('catches every other broken promise', () => {
     const cases: [Partial<GameModule<State, Action, unknown, Rules>>, string, object?][] = [
-      [{ rules: { ...good.rules, check: () => reject('nope', 'no') } }, 'fail their own check'],
       [{ status: (st) => ({ ...good.status(st), live: true }) }, 'waiting at round 0'],
       [{ economy: 'points' }, 'report 0 chips'],
       [{ status: (st) => ({ ...good.status(st), round: st.round === 1 ? 5 : st.round }) }, 'round went back'],

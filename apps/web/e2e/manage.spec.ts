@@ -16,13 +16,14 @@ test('hand the house to a friend, who then deletes it for everyone', async ({ br
   await rowB.getByRole('button', { name: 'ยืนยันให้ แพรว' }).click();
   await expect(rowB).toContainText('เจ้าของบ้าน');
   await expect(a.locator('.members li', { has: a.getByText('ต้น', { exact: true }) })).toContainText('ผู้ช่วยดูแล');
-  await expect(a.getByRole('button', { name: 'ลบบ้านถาวร' })).toHaveCount(0);
+  await expect(a.getByRole('button', { name: /ลบบ้านถาวร/ })).toHaveCount(0);
   await a.keyboard.press('Escape');
 
   // B is now the owner and deletes the house after typing its name
   await b.getByRole('button', { name: 'สมาชิก' }).click();
   await b.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
-  const del = b.getByRole('button', { name: 'ลบบ้านถาวร' });
+  await b.getByRole('button', { name: /^ลบบ้านถาวร ลบทุกอย่าง/ }).click();
+  const del = b.getByRole('button', { name: 'ลบบ้านถาวร', exact: true });
   await expect(del).toBeDisabled();
   await b.getByLabel(/พิมพ์ชื่อบ้าน/).fill('บ้านโอนแล้วลบ');
   await del.click();

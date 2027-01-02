@@ -4,8 +4,6 @@ import { closePeople, DEFAULT_MAP, houseTool, lineUp, me, settledView, standUp, 
 
 test.afterEach(closePeople);
 
-// pictures of every pose in the game (look at them after changing the poses)
-
 /** Give a person the layered look and reload (the house shows it to everyone). */
 async function layered(page: Page) {
   await page.evaluate(async () => {
@@ -70,7 +68,7 @@ test('poses: pick one in the emotion menu, everyone sees it, a late joiner too, 
   await layered(a);
   const cv = a.locator('#wc');
   const cvB = b.locator('#wc');
-  // B steps aside so she does not stand on A in the pictures
+  // Leave room for A to move and cancel each pose.
   await walk(b, 'ArrowRight', (x) => x >= 420, 6000);
   await expect(cv).toHaveAttribute('data-pose', '');
 
@@ -85,8 +83,6 @@ test('poses: pick one in the emotion menu, everyone sees it, a late joiner too, 
     await a.locator(`.pose-row [data-pose="${pose}"]`).click();
     await expect(cv).toHaveAttribute('data-pose', pose);
     await expect(cvB).toHaveAttribute('data-poses', `ต้น:${pose}`);
-    // wait for the full sheet and the props, then take the picture
-    await a.waitForTimeout(1500);
     // walking puts it away, for me and for the other
     await a.keyboard.down('ArrowLeft');
     await a.waitForTimeout(250);
@@ -132,7 +128,7 @@ test('poses: lying in a bed shows the sleep picture, with the head on the pillow
   await a.mouse.dblclick(v.left + (px + 18) * v.sc, v.top + (py - 10) * v.sc);
   await expect(cv).toHaveAttribute('data-pose', 'sleep', { timeout: 10_000 });
   await expect(cvB).toHaveAttribute('data-poses', 'ต้น:sleep');
-  await a.waitForTimeout(1500);
+  await expect(cv).toHaveAttribute('data-sitting', '1');
   // walking out of bed puts it away
   await a.keyboard.down('ArrowDown');
   await a.waitForTimeout(300);
@@ -171,8 +167,8 @@ test('poses: at a desk the phone comes out now and then (shortened here), for ev
   await a.keyboard.down('Shift');
   await walk(a, 'ArrowRight', (x) => x >= X0 - 20);
   await a.keyboard.up('Shift');
-  await walk(a, 'ArrowDown', (_x, y) => y >= Y0 + 18, 6000).catch(() => {});
-  // the break comes every 0.5 - 0.8 s here; set before sitting
+  await walk(a, 'ArrowDown', (_x, y) => y >= Y0 + 18, 6000);
+  // the break comes every 1.5–2 s here; set before sitting
   await a.evaluate(() => {
     (window as unknown as { __deskPhoneMs: [number, number] }).__deskPhoneMs = [1500, 2000];
   });
@@ -185,7 +181,6 @@ test('poses: at a desk the phone comes out now and then (shortened here), for ev
   // the phone comes out by itself, everyone sees it, and it goes away again
   await expect(cv).toHaveAttribute('data-pose', 'phone', { timeout: 15_000 });
   await expect(cvB).toHaveAttribute('data-poses', 'ต้น:phone');
-  await a.waitForTimeout(2000);
   await expect(cv).toHaveAttribute('data-pose', '', { timeout: 15_000 });
   await expect(cvB).toHaveAttribute('data-poses', '');
   // talking (the microphone is on): it does not come out
@@ -220,7 +215,6 @@ test('poses: decorate mode, E picks up the piece beside me, I walk with it, E pu
   // E: the lift frames, then I carry it; the other person sees me carrying it
   await a.keyboard.press('KeyE');
   await expect(cv).toHaveAttribute('data-carry', /^plant-small:(pick|hold)$/);
-  await a.waitForTimeout(250);
   await expect(cv).toHaveAttribute('data-carry', 'plant-small:hold', { timeout: 5000 });
   await expect(cvB).toHaveAttribute('data-poses', 'ต้น:carry+plant-small');
   // the keys walk me now (not the camera): try the four ways until one is free (furniture may stand in some)
@@ -278,24 +272,37 @@ async function addLand(page: Page, x: number, y: number, w: number, h: number) {
   );
 }
 
-// sitting facing the camera on any seat shows the whole front frame (legs and shoes down to the seat's front edge,
-// nothing of the seat over them); sideways the legs are out
-const SIT_SPOTS: [string, string, number, boolean][] = [
-  ['game-sit-sofa-front', 'sofa-grey', 0, false],
-  ['game-sit-armchair-front', 'armchair-grey', 0, false],
-  ['game-sit-side-legs-out', 'chair-side-red', 0, false],
-  ['game-chair-office-grey', 'office-chair-grey', 0, false],
-  ['game-chair-office', 'office-chair', 0, false],
-  ['game-chair-wood', 'chair-wood', 0, false],
-  ['game-chair-red', 'chair-red-turn', 0, false],
-  ['game-chair-student', 'student-chair', 0, false],
-  ['game-chair-stool', 'stool-round-tan', 0, false],
-  ['game-chair-pouf', 'pouf-orange', 0, false],
+// Check both transitions on the local canvas and the peer before starting the next pose.
+async function seatedPoses(a: Page, b: Page) {
+  const cv = a.locator('#wc');
+  const other = b.locator('#wc');
+  for (const pose of ['phone', 'read'] as const) {
+    for (const expected of [pose, '']) {
+      await openPoses(a);
+      await a.locator(`.pose-row [data-pose="${pose}"]`).click();
+      await expect(cv).toHaveAttribute('data-pose', expected);
+      await expect(other).toHaveAttribute('data-poses', expected ? `ต้น:${expected}` : '');
+      await expect(cv).toHaveAttribute('data-sitting', '1');
+    }
+  }
+}
+
+const SIT_SPOTS = [
+  'sofa-grey',
+  'armchair-grey',
+  'chair-side-red',
+  'office-chair-grey',
+  'office-chair',
+  'chair-wood',
+  'chair-red-turn',
+  'student-chair',
+  'stool-round-tan',
+  'pouf-orange',
 ];
-test('poses: sitting on every kind of seat (pictures)', async ({ browser }) => {
+test('poses: phone and book are visible to a friend on every kind of seat', async ({ browser }) => {
   test.setTimeout(600_000);
   const errors: string[] = [];
-  const { a } = await twoInHouse(browser, errors, 'บ้านนั่งโซฟา');
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านนั่งโซฟา');
   await layered(a);
   const cv = a.locator('#wc');
   const ROW_Y = 380;
@@ -305,7 +312,7 @@ test('poses: sitting on every kind of seat (pictures)', async ({ browser }) => {
   await expect(cv).toHaveAttribute('data-land', '1');
   await addDecor(
     a,
-    SIT_SPOTS.map(([, item, turn, flip], i) => ({ item, x: X0 + i * STEP, y: ROW_Y, turn, flip })),
+    SIT_SPOTS.map((item, i) => ({ item, x: X0 + i * STEP, y: ROW_Y })),
   );
   await expect(cv).toHaveAttribute('data-decor', String(SIT_SPOTS.length));
   await a.keyboard.down('Shift');
@@ -331,26 +338,16 @@ test('poses: sitting on every kind of seat (pictures)', async ({ browser }) => {
     await a.mouse.dblclick(v.left + wx * v.sc, v.top + (ROW_Y - 6) * v.sc);
     await a.waitForTimeout(500);
     await expect(cv).toHaveAttribute('data-sitting', '1');
-    await a.waitForTimeout(1500);
-    for (const pose of ['phone', 'read'] as const) {
-      await openPoses(a);
-      await a.locator(`.pose-row [data-pose="${pose}"]`).click();
-      await expect(cv).toHaveAttribute('data-pose', pose);
-      await a.waitForTimeout(2200);
-      await openPoses(a);
-      await a.locator(`.pose-row [data-pose="${pose}"]`).click();
-      await expect(cv).toHaveAttribute('data-pose', '');
-      await a.waitForTimeout(500);
-    }
+    await seatedPoses(a, b);
     await standUp(cv, 'ArrowDown');
   }
   expect(errors).toEqual([]);
 });
 
-test('poses: at a desk facing the camera the table still covers the legs (pictures)', async ({ browser }) => {
+test('poses: the sitter can put away a phone or book after adding a desk', async ({ browser }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
-  const { a } = await twoInHouse(browser, errors, 'บ้านโต๊ะหน้า');
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านโต๊ะหน้า');
   await layered(a);
   const cv = a.locator('#wc');
   await addLand(a, 59, 0, 64, 30);
@@ -382,15 +379,6 @@ test('poses: at a desk facing the camera the table still covers the legs (pictur
     { item: 'pc-setup-1', x: X0 - 9, y: Y0 + 14 },
   ]);
   await expect(cv).toHaveAttribute('data-decor', '3');
-  await a.waitForTimeout(1500);
-  for (const pose of ['phone', 'read'] as const) {
-    await openPoses(a);
-    await a.locator(`.pose-row [data-pose="${pose}"]`).click();
-    await expect(cv).toHaveAttribute('data-pose', pose);
-    await a.waitForTimeout(2200);
-    await openPoses(a);
-    await a.locator(`.pose-row [data-pose="${pose}"]`).click();
-    await expect(cv).toHaveAttribute('data-pose', '');
-  }
+  await seatedPoses(a, b);
   expect(errors).toEqual([]);
 });

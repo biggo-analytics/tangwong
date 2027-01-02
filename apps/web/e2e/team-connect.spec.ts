@@ -1,10 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, openActivity, twoInHouse } from './helpers';
+import { closePeople, openActivity, openCalendar, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 const hub = (page: Page) => page.getByRole('dialog', { name: 'พื้นที่ทีม' });
 
-test('a room admin connects GitHub and Trello, then disconnects', async ({ browser }) => {
+test('a room admin connects GitHub and Trello, sees the cards in the calendar, then disconnects', async ({
+  browser,
+}) => {
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านเชื่อมเครื่องมือ', undefined, 'v1');
   await openActivity(a, 'พื้นที่ทีม');
@@ -44,5 +46,21 @@ test('a room admin connects GitHub and Trello, then disconnects', async ({ brows
   await github.getByRole('button', { name: 'ตัดการเชื่อม GitHub' }).click();
   await github.getByRole('button', { name: 'ยืนยันตัดการเชื่อมและลบข้อมูลที่นำเข้า' }).click();
   await expect(github).toContainText('ยังไม่ได้เชื่อม');
+
+  // a card that is due stands in the calendar of the house, and leads to Trello and back to the room
+  await owner.getByRole('button', { name: 'ปิด', exact: true }).first().click();
+  await expect(owner).toHaveCount(0);
+  const cal = await openCalendar(a);
+  await cal.getByRole('tab', { name: 'รายการ' }).click();
+  await cal.locator('.cal-row[data-l="trello"]', { hasText: 'ส่งแบบร่างให้ลูกค้า' }).click();
+  const detail = a.locator('.cal-detail');
+  await expect(detail).toContainText('การ์ด Trello · บอร์ดตัวอย่าง · กำลังทำ');
+  await expect(detail).toContainText('ก่อน 17:00 น.');
+  await expect(detail.getByRole('link', { name: 'เปิดใน Trello' })).toHaveAttribute(
+    'href',
+    'https://trello.com/c/cArD0001',
+  );
+  await detail.getByRole('button', { name: 'เปิดพื้นที่ทีม' }).click();
+  await expect(hub(a)).toContainText('ส่งแบบร่างให้ลูกค้า');
   expect(errors).toEqual([]);
 });

@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import type { World } from '../world/engine';
-import { ConfirmButton, Icon, Toggle, useOutsideClose } from './common';
+import { ConfirmButton, Icon, OffMark, Toggle, useOutsideClose } from './common';
 import { MapCard } from './MapCard';
 
 /** What the house says when a room or knock request is refused. */
@@ -249,7 +249,10 @@ export function PrivateRoomCard(props: {
           <Icon name="bed" />
           <div class="prow-tx">
             <b>{title}</b>
-            <small>{desc}</small>
+            <small>
+              <OffMark house={house} uid={room.owner} />
+              {desc}
+            </small>
           </div>
         </div>
         {mine ? (

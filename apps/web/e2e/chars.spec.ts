@@ -19,7 +19,7 @@ test('layered character: pick parts and a housemate sees it drawn', async ({ bro
 
   await openEditor();
   const dlg = a.getByRole('dialog');
-  await expect(dlg.getByText('LimeZu (limezu.itch.io)')).toBeVisible();
+  await expect(dlg.getByText('ภาพในเกม: LimeZu (limezu.itch.io)')).toBeVisible();
   // no choice of avatar style: the layered editor is all there is
   await expect(dlg.getByRole('button', { name: 'แบบเดิม' })).toHaveCount(0);
   const tab = (n: string) => dlg.getByRole('tab', { name: n, exact: true }).click();

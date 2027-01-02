@@ -342,10 +342,10 @@ export default defineConfig({
       exclude: ['**/*pilot*', '**/*.d.ts'],
       // Include all shipped UI and rendering code. Playwright results are reported separately.
       thresholds: {
-        lines: 45,
-        statements: 45,
-        branches: 34,
-        functions: 38,
+        lines: 63,
+        statements: 62,
+        branches: 52,
+        functions: 53,
         'src/lib/**': { lines: 96 },
         'src/modules/**': { lines: 80 },
       },

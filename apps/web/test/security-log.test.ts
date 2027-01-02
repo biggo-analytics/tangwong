@@ -68,6 +68,7 @@ const click = (name: string) => act(() => button(name)!.click());
 async function expand() {
   await mount('owner');
   await click('ตั้งค่าบ้าน');
+  await vi.waitFor(() => expect(button('ประวัติความปลอดภัย')).toBeDefined());
   expect(fetchLog).not.toHaveBeenCalled();
   await click('ประวัติความปลอดภัย');
   await vi.waitFor(() => expect(fetchLog).toHaveBeenCalledOnce());

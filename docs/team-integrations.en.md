@@ -78,7 +78,7 @@ The Worker rejects payloads over 64 KiB. A verified event schedules a new read. 
 
 1. Enable one provider in **ตั้งค่าห้อง** and save. Open its page and press **ดึงข้อมูลจาก Trello** or **ดึงข้อมูลจาก GitHub** to import. Compare titles, owners and dates with the source. For GitHub inspect [review requests](https://docs.github.com/en/graphql/reference/pulls), [checks](https://docs.github.com/en/graphql/reference/commits) and [deployment statuses](https://docs.github.com/en/graphql/reference/deployments) separately. Merging a PR does not close a team task.
 2. Confirm another team member can read the view and cannot publish. Verify an unrelated house member cannot read it. Usernames assist filtering only. Opening links requires source access.
-3. Change one sample card or issue at the source. Verify the next refresh with a supported webhook or a manual read. A partial view can show up to 50 lists, 100 cards, 10 members and 20 checklist items per card, 25 open issues, 25 recently updated PRs, 10 user reviewers or assignees per item, 10 deployments and the latest 15 commits of the default branch. A commit opened with **ดูไฟล์ที่แก้** lists up to 30 files. A provider JSON response over 128 KiB fails the read. A saved view is capped at 100 KiB per provider.
+3. Change one sample card or issue at the source. Verify the next refresh with a supported webhook or a manual read. A partial view can show up to 50 lists, 100 cards, 10 members and 20 checklist items per card, 25 open issues, 25 recently updated PRs, 10 user reviewers or assignees per item, 10 deployments and the latest 15 commits of the default branch. A commit opened with **ดูไฟล์ที่แก้** lists up to 30 files. A provider JSON response over 128 KiB, or a Trello board over 1 MiB, fails the read. A saved view is capped at 100 KiB per provider.
 4. Only when approved, test a write as a team admin in an isolated destination. Check the destination and preview before confirming. Slack and LINE drafts are limited to 2,500 characters. Check the original service after any uncertain response before resending. Removing data in TangWong does not recall external messages, cards or issues.
 5. To change destinations or roll back, first disable the affected room features, revoke obsolete credentials and remove unused webhooks. Restore or replace the full secret, reload the page and verify the new targets before re-enabling. Omit a provider to disconnect it.
 
@@ -99,7 +99,7 @@ The list offers repositories that have the app and that you can push to (about 1
 | **เชื่อมแล้ว**    | Connected. The app names the person who did it and the time       |
 | **การเชื่อมหลุด** | GitHub or Trello no longer lets TangWong read this. Connect again |
 
-- GitHub data refreshes by itself if the webhook of the app is set up. A Trello board that a room admin connected has no webhook, so press **ดึงข้อมูลจาก Trello** for new data.
+- GitHub data refreshes by itself if the webhook of the app is set up. A Trello board that a room admin connected has no webhook. TangWong reads it again when somebody opens the [calendar of the house](guide/calendar.en.md#work-from-trello) or comes back to it. In the team space, press **ดึงข้อมูลจาก Trello** for new data.
 - **ตัดการเชื่อม GitHub** or **ตัดการเชื่อม Trello**, then **ยืนยันตัดการเชื่อมและลบข้อมูลที่นำเข้า**, ends the connection and deletes the imported data. It does not take back the permission at GitHub or Trello. Do that in your account there.
 - A connection belongs to the person who made it. It ends when that person leaves the house or is no longer an admin of the room. The team space then shows a notice until somebody connects again or an admin presses **รับทราบ** (understood).
 
@@ -149,7 +149,7 @@ This uses the GitHub App, the secrets and the webhook `/api/team/hooks/github-ap
 
 For the branches, **main + PR** is chosen at first. The others are **เฉพาะ main** (only main) and **กำหนดเอง** (your own names, such as `release/*`).
 
-- One pull request or one run makes one card, and later events change that card. A house holds up to 30 repositories, and a chat room listens to up to 10. The room keeps the newest 60 cards and takes up to 12 new ones in a minute.
+- One pull request or one run makes one card, and later events change that card. A house holds up to 30 repositories, and a chat room listens to up to 10. Cards stay in the room as chat history (scroll up for older ones), and a room takes up to 12 new ones in a minute.
 - Everybody chooses under **แจ้งเตือนฉัน** (notify me) between **ปิด** (off, the first setting), **เฉพาะที่ไม่ผ่าน** (failures only) and **ทุกอย่าง** (everything).
 - If the app loses access to a repository, its row in the house settings shows **ขาดการเชื่อม** (disconnected) until the owner gives the access back or removes the row.
 

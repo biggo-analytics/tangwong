@@ -37,8 +37,6 @@ import { STUMPS_DEFAULTS, type StumpsRules, safeStumpsRules } from './rules';
 export const STUMPS_SEATS = 6;
 /** จำนวนผู้เล่นขั้นต่ำในการเริ่มเกม */
 export const STUMPS_MIN_PLAYERS = 3;
-/** จำนวนชนิดผลไม้ ตามลำดับอาร์เรย์: แอปเปิ้ล, โอ๊ก, พลัม, ลูกสนทอง */
-export const STUMPS_KINDS = 4;
 /** จำนวนผลไม้เริ่มต้นในถุง: [แอปเปิ้ล, โอ๊ก, พลัม, ลูกสนทอง] */
 export const STUMPS_BAG: StumpsCounts = [18, 18, 18, 6];
 /** จำนวนผลไม้ที่วางบนตอไม้ทุกตอตอนเริ่มเกม */

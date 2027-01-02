@@ -18,12 +18,3 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.ai-read {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-}
-.ai-read h3 {
-  font: 600 15px var(--f-display);
-}

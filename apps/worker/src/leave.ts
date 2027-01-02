@@ -175,6 +175,20 @@ type Act = 'decide' | 'back' | 'bulk' | 'undo' | 'cancel' | 'keep' | 'edit' | 'n
 /** What somebody asks for: a new request, or a changed one. */
 type Wish = Omit<Extract<LvAction, { op: 'edit' }>, 'op' | 'id'>;
 type Asked = { by: string; at: number; note: string };
+/** Leave as the calendar shows it, without its reason. */
+export interface LeaveSpan {
+  uid: string;
+  type: string;
+  from: string;
+  to: string;
+  part: LvReq['part'];
+  t1: string;
+  t2: string;
+  /** The number of the request, where the one who looks may open it. */
+  req?: number;
+  /** Nobody has agreed to it yet. `back`: it was sent back to be changed. */
+  wait?: true | 'back';
+}
 /** `note`: whether the one who did it left a message for them. */
 type Told = { more?: LvNoticeMore; note?: string };
 /** A request that somebody hears about again this morning. */
@@ -186,9 +200,11 @@ const STATUS_TEXT: Record<LvStatus, string> = {
   no: 'ไม่อนุมัติ',
   cancelled: 'ยกเลิกแล้ว',
 };
+/** Until this was asked for (ADR 0058), the annual leave of a new house could only be taken in days and halves. */
+const WHOLE_DAYS = 'ลาพักร้อน';
 /** A sick note may be asked for from the third day on. Everything here can be changed by the house. */
 const DEFAULT_TYPES: readonly Omit<LvType, 'id'>[] = [
-  { name: 'ลาพักร้อน', days: 6, mode: 'approve', advance: 3, hourly: false, pay: 'full' },
+  { name: WHOLE_DAYS, days: 6, mode: 'approve', advance: 3, hourly: true, pay: 'full' },
   { name: 'ลาป่วย', days: 30, mode: 'auto', advance: 0, hourly: true, pay: 'full', doc: 3 },
   { name: 'ลากิจ', days: 3, mode: 'approve', advance: 1, hourly: true, pay: 'full' },
 ];
@@ -338,20 +354,45 @@ export class LeaveForms {
     this.fillHolidays();
     return { week: this.week(), holidays: this.holidays() };
   }
-  /** Approved leave in a range of days, without its reason. With a viewer only what that person may see of it. */
-  approved(from: string, to: string, viewer?: string) {
-    const names = new Map(this.types().map((t) => [t.id, t.name]));
-    return this.allOk(from, to)
-      .filter((r) => viewer === undefined || this.sees(r, viewer) !== 'none')
-      .map((r) => ({
-        uid: r.uid,
-        type: names.get(r.type) ?? 'ลา',
-        from: r.from_d,
-        to: r.to_d,
-        part: r.part,
-        t1: r.t1,
-        t2: r.t2,
-      }));
+  /** A request as the calendar has it: who is away and when, and never why. */
+  private spanRow(names: ReadonlyMap<number, string>, r: ReqRow) {
+    return {
+      uid: r.uid,
+      type: names.get(r.type) ?? 'ลา',
+      from: r.from_d,
+      to: r.to_d,
+      part: r.part,
+      t1: r.t1,
+      t2: r.t2,
+    };
+  }
+  private typeNames(): ReadonlyMap<number, string> {
+    return new Map(this.types().map((t) => [t.id, t.name]));
+  }
+  /**
+   * Approved leave in a range of days, without its reason. With a viewer, what that person may open has its number; with
+   * `only` the rest is left out.
+   */
+  approved(from: string, to: string, viewer?: string, only = false): LeaveSpan[] {
+    const names = this.typeNames();
+    const perms = viewer === undefined ? undefined : this.h.perms(viewer);
+    return this.allOk(from, to).flatMap((r) => {
+      const sees = viewer !== undefined && this.sees(r, viewer, perms) !== 'none';
+      if (only && !sees) return [];
+      const opens = sees || (viewer !== undefined && r.cover === viewer);
+      return [{ ...this.spanRow(names, r), ...(opens && { req: r.id }) }];
+    });
+  }
+  /** Leave in a range of days that nobody has agreed to yet: what this person asked for, and what waits for them. */
+  asked(from: string, to: string, uid: string): LeaveSpan[] {
+    if (this.kv('lv:on') !== '1') return [];
+    const names = this.typeNames();
+    const mine = this.sql
+      .exec<ReqRow>("SELECT * FROM lv_reqs WHERE uid = ? AND status = 'wait' ORDER BY from_d, id", uid)
+      .toArray();
+    return [...mine, ...this.inbox(uid).wait]
+      .filter((r) => r.from_d <= to && r.to_d >= from)
+      .map((r) => ({ ...this.spanRow(names, r), req: r.id, wait: r.back ? ('back' as const) : true }));
   }
   private adjDays(uid: string, type: number, period: number): number {
     const r = this.sql
@@ -371,15 +412,22 @@ export class LeaveForms {
     return mins + leaveCarry(t.days, this.adjDays(uid, t.id, period - 1), (prev?.used ?? 0) + (prev?.wait ?? 0), carry);
   }
 
-  /** The first time anyone looks, a house that never set the form up gets the usual three types and a lead step. */
+  /**
+   * The first time anyone looks, a house that never set the form up gets the usual three types and a lead step. A house
+   * from before gets leave by the hour for its annual leave as well, once: it can be switched off again.
+   */
   private seed() {
-    if (this.kv('lv:seeded')) return;
+    if (this.kv('lv:hours')) return;
     this.h.tx(() => {
-      DEFAULT_TYPES.forEach((t, i) => {
-        this.addType(t, i);
-      });
-      this.sql.exec("INSERT INTO lv_steps(pos, kind, ref) VALUES (0, 'lead', '')");
+      if (this.kv('lv:seeded')) this.sql.exec('UPDATE lv_types SET hourly = 1 WHERE name = ?', WHOLE_DAYS);
+      else {
+        DEFAULT_TYPES.forEach((t, i) => {
+          this.addType(t, i);
+        });
+        this.sql.exec("INSERT INTO lv_steps(pos, kind, ref) VALUES (0, 'lead', '')");
+      }
       this.setKv('lv:seeded', '1');
+      this.setKv('lv:hours', '1');
     });
   }
 
@@ -1186,7 +1234,9 @@ export class LeaveForms {
       this.sql.exec('DELETE FROM lv_steps');
       for (const [i, s] of a.steps.entries())
         this.sql.exec('INSERT INTO lv_steps(pos, kind, ref) VALUES (?, ?, ?)', i, s.kind, s.ref ?? '');
+      // whoever saves the types has decided about the hours of each of them
       this.setKv('lv:seeded', '1');
+      this.setKv('lv:hours', '1');
       this.setKv('lv:on', a.on ? '1' : undefined);
       if (a.yearStart !== undefined) this.setKv('lv:ys', a.yearStart === '10-01' ? '10-01' : undefined);
       if (a.carry !== undefined) this.setKv('lv:carry', a.carry === null ? undefined : String(a.carry));

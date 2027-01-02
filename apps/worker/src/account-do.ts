@@ -268,13 +268,6 @@ export class AccountDO extends DurableObject<Env> {
     return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM identities WHERE uid = ?', uid).one().n;
   }
 
-  async linkedProviders(uid: string): Promise<string[]> {
-    return this.sql
-      .exec<{ provider: string }>('SELECT DISTINCT provider FROM identities WHERE uid = ? ORDER BY provider', uid)
-      .toArray()
-      .map((r) => r.provider);
-  }
-
   // ---------- cross-device house index ----------
   // These methods run only on homes: shards. Keep their storage out of the hot session path.
   private homesReady = false;

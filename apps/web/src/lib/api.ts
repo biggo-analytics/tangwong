@@ -104,6 +104,7 @@ const MESSAGES: Record<string, string> = {
   club_full: 'รายการเต็มแล้ว รอให้เกมจบหรือยกเลิกคำชวนที่ค้างอยู่',
   too_many_tables: 'วงประเภทนี้ครบแล้ว (ป๊อกเด้งได้ 4 วง ดัมมี่ได้ 2 วง)',
   last_table: 'บ้านต้องมีอย่างน้อย 1 วง',
+  set_table: 'วงนี้มีโต๊ะวางอยู่ ลบโต๊ะในบ้านก่อนจึงจะปิดวงได้',
   in_round: 'วงนี้กำลังเล่นอยู่ รอจบตานี้ก่อน',
   bet_order: 'ลงต่ำสุดต้องไม่มากกว่าลงสูงสุด',
   bet_over_buyin: 'ลงสูงสุดต้องไม่เกินชิปที่ใช้นั่ง',
@@ -410,6 +411,8 @@ export const api = {
   /** Give a role to a member or take it off (owner, or a holder of the assign permission). */
   /** The owner starts the house's GitHub link (ADR 0040): where to sign in, and where to install the app. */
   githubStart: (id: string) => req<{ url: string; install?: string }>('POST', `${h(id)}/github/start`),
+  /** Test servers only (`GhState.sample`): made-up news for a repository of the house. */
+  githubSample: (id: string, repo: string) => req('POST', `${h(id)}/github/fake-news`, { repo, part: 'sample' }),
   setMemberRole: (id: string, uid: string, role: string, on: boolean) =>
     req('POST', `${h(id)}/members/${uid}/roles`, { role, on }),
   ice: (id: string) => req<{ iceServers: RTCIceServer[] }>('GET', `${h(id)}/ice`).then((r) => r.iceServers),
@@ -469,7 +472,7 @@ export const api = {
     return isAndroidApp() || isWindowsApp() ? url : `${url}?v=2&dl=1`;
   },
   gameClub: (id: string, action?: ClubAction) => req<ClubView>(action ? 'POST' : 'GET', `${h(id)}/game-club`, action),
-  addTable: (id: string, game: string, name: string, rules: object, access?: TableAccess) =>
+  addTable: (id: string, game: string, name: string | undefined, rules: object, access?: TableAccess) =>
     req<{ table: TableSummary }>('POST', `${h(id)}/tables`, { game, name, rules, access }).then((r) => r.table),
   /** Rules changed during a round come back `pending`: they start when the round ends. */
   editTable: (id: string, table: string, change: { name?: string; rules?: object; access?: TableAccess }) =>

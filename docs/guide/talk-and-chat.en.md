@@ -112,6 +112,9 @@ Press **กล้อง** (camera) to turn it on and **ปิดกล้อง*
   the map.
 - Make it full screen to see everybody at once.
 - **ซ่อนกล่องกล้อง** (hide the camera box) hides the picture on your screen only. Your own camera stays on.
+- If the device has more than one camera, a button to change it shows while your camera is on, in the bar of a call or a
+  meeting and at the top of the camera box. On a phone or tablet it is **สลับกล้อง** (switch camera), between front and back.
+  On a computer it is **เลือกกล้อง** (choose camera), a list. The call goes on while you change.
 
 ## Share your screen
 
@@ -271,6 +274,9 @@ Press **แชท** (chat) or the **Enter** key. Rooms and people are on the lef
 change the width, press **ขยายเต็มหน้า** (full page) to read on the whole screen, and press **Aa** to change the size of the
 text.
 
+When you open another screen, such as the house call, the meeting room, a game table, a window of the house or a menu of
+the control bar such as **อื่น ๆ** (more), the chat panel closes by itself. Press **แชท** again when you want it.
+
 ### Chat rooms and who can read them
 
 - **Open from:** **แชท**, the list on the left, and **ตั้งค่าห้องนี้** (settings of this room)
@@ -350,7 +356,10 @@ every room that you can read. The magnifier in a room searches that room.
 A chat room can show the pull requests, CI runs and deploys of a repository as cards that update in place, if the operator
 set up GitHub. The owner of the house adds the repository in **สมาชิก → ตั้งค่าบ้าน → GitHub** (members, house
 settings). Then the people who look after a chat room choose in **ตั้งค่าห้องนี้** (settings of this room) what that room
-receives. Everybody chooses for themselves whether to be notified about everything, only
+receives. Updates from one repository that arrive one after another form one block: the repository is named once in the header, then
+each update is a row of two lines with an icon for its kind, a coloured dot (green done, red needs a look, purple
+running) and a word for its status. Tap a row to see the whole name and the buttons that open it. A message in between, another
+repository or a new day starts a new block. A card whose status changes stays where it was, under the day it first came, and its row says when it changed (อัปเดต). Everybody chooses for themselves whether to be notified about everything, only
 about failures, or not at all. The steps for the operator are in [Team integrations](../team-integrations.en.md).
 
 ## The board of the house
@@ -456,7 +465,11 @@ occurrence or that and every later one. Set **จำนวนคนรวมผ�
 When the list fills, press **เข้าคิว** to wait. The next person moves up automatically when a place opens. Press
 **ไม่มา** to leave the queue. The list tracks attendance only. Room bookings and table access are separate.
 
-**แชร์นัดลง LINE** lets you send house members a link to the selected occurrence. If the operator set up the LINE bot, the owner of the house can
+**แชร์นัดลง LINE** opens the LINE app on mobile or the LINE web sharing form on a computer. Choose your recipients and
+confirm there. **คัดลอกลิงก์นัด** copies the selected occurrence for house members. If LINE opens a separate browser, sign
+in with the account you use for the house or open the link in your usual browser. New members need a separate house invitation.
+
+If the operator set up the LINE bot, the owner of the house can
 press **ผูกกลุ่ม LINE** (link a LINE group). The bot then posts new plans in the group and reminds it 30 minutes before.
 
 A person who makes many plans in a row does not ring everybody each time: the house announces 5 of them in 10 minutes and

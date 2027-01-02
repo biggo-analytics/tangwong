@@ -210,7 +210,7 @@ test('chess set: the owner places it, A sits in the left chair and plays the bot
   await watch.getByRole('button', { name: 'กลับเข้าบ้าน' }).click();
   await expect(watch).toHaveCount(0);
 
-  // deleting a set while a game is running is turned down, in Thai, and the piece stays
+  // deleting a set while a game is running takes the piece away only: the table and the game stay
   await houseTool(a, 'แต่งบ้าน');
   await panTo(a, cv, (floor.x + 2) * 16 + 37, (floor.y + 4) * 16 - 20);
   const at = await screenOf(cv, 'board-chess');
@@ -219,9 +219,8 @@ test('chess set: the owner places it, A sits in the left chair and plays the bot
   await expect(bar).toBeVisible();
   await expect(bar.getByRole('button')).toHaveText(['ไว้หน้า', 'ไว้หลัง', 'ย้าย', 'ทำสำเนา', 'ลบ']);
   await bar.getByRole('button', { name: 'ลบ', exact: true }).click();
-  await expect(a.getByText('รอให้จบเกมก่อนลบโต๊ะนี้')).toBeVisible();
-  await expect(cv).toHaveAttribute('data-decor', '1');
-  await expect(a.locator('[data-decor-undo]')).toHaveCount(0);
+  await expect(cv).toHaveAttribute('data-decor', '0');
+  await expect(a.locator('[data-decor-undo]')).toContainText(/ลบ .+ แล้ว/);
   await a.getByRole('button', { name: 'เสร็จ' }).click();
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
@@ -317,7 +316,9 @@ test('XO and checkers sets place from the tab and open their own tables', async 
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
 
-test('deleting the room takes its set table off the list; undoing the room brings it back', async ({ browser }) => {
+test('deleting the room takes its set off the map; undoing the room gives the set its table again', async ({
+  browser,
+}) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   const { a } = await twoWithRoom(browser, errors, 'บ้านลบห้อง');
@@ -339,9 +340,9 @@ test('deleting the room takes its set table off the list; undoing the room bring
     });
   }, ROOM);
   await send(a, [{ t: 'room.del', id: roomId }]);
-  // the set is gone from the map and its table from the house's list
+  // the set is gone from the map; its table stays open, so the house still hears of its board
   await expect(cv).toHaveAttribute('data-decor', '0');
-  await expect(cv).toHaveAttribute('data-set-boards', '');
+  await expect(cv).toHaveAttribute('data-set-boards', 'xo-2:');
   await send(a, [{ t: 'room.undo', id: roomId }]);
   await expect(cv).toHaveAttribute('data-decor', '1');
   await expect(cv).toHaveAttribute('data-set-boards', 'xo-2:');

@@ -1,29 +1,16 @@
-import {
-  CO_OWNER_ROLE_ID,
-  canDelegateRole,
-  canGrant,
-  houseTheme,
-  type Member,
-  type Role,
-  type RoleDef,
-} from '@tangwong/protocol';
+import { CO_OWNER_ROLE_ID, canDelegateRole, canGrant, type Member, type Role, type RoleDef } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
-import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
 import { owedLine } from '../lib/loans';
 import { HELP } from '../lib/manual';
-import { forgetHouse, me, navigate, toast } from '../lib/store';
+import { me, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
-import { ConfirmButton, Icon, Modal, Portrait, useOutsideClose } from './common';
-import { FightSettings } from './Fight';
+import { ConfirmButton, Icon, Modal, OffMark, Portrait, useOutsideClose } from './common';
 import { useHouseDay, WornBadge } from './Journal';
 import type { RolesDraft } from './RolesPanel';
-import { ThemePicker } from './ThemePicker';
 import '../styles/members.css';
-
-const GithubHouse = lazyOf(() => import('./GithubRooms').then((m) => m.GithubHouse));
 
 export function InviteModal({
   open,
@@ -107,28 +94,14 @@ export function InviteModal({
 }
 
 const OWNER_COLOR = '#e5a93b';
-const AiReadSwitch = lazyScreen(
-  'การเข้าถึงของ AI',
-  async () => (await import('./AiAccess')).AiReadSwitch,
+const HouseSettings = lazyScreen(
+  'ตั้งค่าบ้าน',
+  () => import('./HouseSettings').then((m) => m.HouseSettings),
   undefined,
   'panel',
 );
 const RolesTab = lazyScreen('บทบาท', () => import('./RolesPanel').then((m) => m.RolesTab), undefined, 'panel');
 const CoOwner = lazyScreen('สิทธิ์เจ้าของร่วม', () => import('./CoOwner').then((m) => m.CoOwner), undefined, 'panel');
-const SecurityLog = lazyScreen('ประวัติความปลอดภัย', () => import('./SecurityLog').then((m) => m.SecurityLog));
-
-function SecurityHistory(props: { houseId: string; members: Member[]; roles: RoleDef[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="shield" /> ประวัติความปลอดภัย
-      </button>
-      {open && <SecurityLog {...props} />}
-    </>
-  );
-}
-
 type Tab = 'members' | 'roles' | 'settings';
 
 // A role name is free text, never a system badge.
@@ -189,8 +162,6 @@ export function MembersModal(props: {
   }, [manage]);
   const [pickFor, setPickFor] = useState<string | null>(null);
   useOutsideClose(pickFor !== null, () => setPickFor(null), '.rpick, .rchip.new');
-  const [confirmName, setConfirmName] = useState('');
-  const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<RolesDraft>({ view: 'list', sel: 'owner', edits: {} });
   const [review, setReview] = useState<{ uid: string; name: string; on: boolean } | null>(null);
   const info = house.house.value;
@@ -198,7 +169,6 @@ export function MembersModal(props: {
   const members = props.open ? props.members : [];
   const coOwner = !owner && house.isCoOwner();
   const connected = house.status.value === 'open';
-  const theme = houseTheme(info?.theme);
   const primary = (member: Member) => (info ? info.owner === member.uid : member.role === 'owner');
   const mine = house.permsOf(self.uid);
   const defs = house.roleDefs.value.filter((r) => r.id !== CO_OWNER_ROLE_ID);
@@ -237,20 +207,6 @@ export function MembersModal(props: {
   const grantable = (r: RoleDef) => owner || (mine.has('assign') && canDelegateRole(mine, r, coOwner));
   const setHeld = (uid: string, rid: string, on: boolean) =>
     void api.setMemberRole(props.houseId, uid, rid, on).catch((e) => toast(errorText(e)));
-  const removeHouse = async (e: Event) => {
-    e.preventDefault();
-    if (confirmName.trim() !== props.houseName) return toast('พิมพ์ชื่อบ้านให้ตรงก่อน');
-    setBusy(true);
-    try {
-      await api.deleteHouse(props.houseId, confirmName.trim());
-      forgetHouse(props.houseId);
-      toast('ลบบ้านแล้ว');
-      navigate('/');
-    } catch (err) {
-      toast(errorText(err));
-      setBusy(false);
-    }
-  };
   const tabs: [Tab, string, string][] = [['members', 'สมาชิก', 'friends']];
   if (owner) tabs.push(['roles', 'บทบาท', 'shield']);
   if (owner || coOwner) tabs.push(['settings', 'ตั้งค่าบ้าน', 'gear']);
@@ -389,6 +345,7 @@ export function MembersModal(props: {
                       <bdi>{m.name}</bdi>
                     )}
                     {m.uid === self.uid && <em>คุณ</em>}
+                    <OffMark house={house} uid={m.uid} />
                     <span>{online(m) ? 'ออนไลน์' : 'ออฟไลน์'}</span>
                     {owed && <small>{owed}</small>}
                     {repeated.has(m.name) && (
@@ -560,37 +517,16 @@ export function MembersModal(props: {
       )}
       {shown === 'roles' && <RolesTab house={house} ownerColor={OWNER_COLOR} draft={draft} setDraft={setDraft} />}
       {shown === 'settings' && (
-        <div class="rl-settings">
-          <ThemePicker current={theme} houseId={props.houseId} online={connected} />
-          <FightSettings rules={info?.fight} houseId={props.houseId} online={connected} />
-          <AiReadSwitch on={!!info?.aiRead} houseId={props.houseId} online={connected} />
-          {owner && (
-            <>
-              <GithubHouse house={house} houseId={props.houseId} />
-              <p class="fine">
-                โอนบ้านที่แท็บสมาชิก กด “จัดการ” (••• บนมือถือ) แล้วเลือก “ให้เป็นเจ้าของ” คุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
-              </p>
-              <SecurityHistory key={props.houseId} houseId={props.houseId} members={props.members} roles={defs} />
-              <form class="danger" onSubmit={removeHouse}>
-                <h3>ลบบ้านนี้ถาวร</h3>
-                <p>ทุกคนจะออกจากบ้านทันที สมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดจะถูกลบ กู้คืนไม่ได้</p>
-                <label>
-                  <span>
-                    พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
-                  </span>
-                  <input
-                    value={confirmName}
-                    autoComplete="off"
-                    onInput={(e) => setConfirmName((e.target as HTMLInputElement).value)}
-                  />
-                </label>
-                <button class="btn stop" type="submit" disabled={busy || confirmName.trim() !== props.houseName}>
-                  ลบบ้านถาวร
-                </button>
-              </form>
-            </>
-          )}
-        </div>
+        <HouseSettings
+          key={props.houseId}
+          house={house}
+          houseId={props.houseId}
+          houseName={props.houseName}
+          owner={owner}
+          members={props.members}
+          roles={defs}
+          onMembers={() => setTab('members')}
+        />
       )}
     </Modal>
   );

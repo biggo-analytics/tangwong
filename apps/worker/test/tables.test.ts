@@ -47,7 +47,7 @@ describe('table settings', () => {
       ['dum-1', 'dummy', 'วงดัมมี่'],
       ['xo-1', 'xo', 'วงโอเอ็กซ์'],
     ]);
-    expect(w.tables[0]).toMatchObject({ rules: { minBet: 10, maxBet: 500, buyIn: 1000 }, next: null, seats: 6 });
+    expect(w.tables[0]).toMatchObject({ rules: { minBet: 10, maxBet: 500, buyIn: 1000 }, next: null, seats: 10 });
     expect(w.tables[1]).toMatchObject({ rules: { target: 500 }, seats: 4 });
     // tables the house does not run cannot be joined
     await expect(connect(`/api/houses/${id}/tables/pok-2/ws`, owner.cookie)).rejects.toThrow('404');

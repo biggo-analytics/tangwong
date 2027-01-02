@@ -190,6 +190,27 @@ describe('the leave window', () => {
     expect(last()).toEqual({ op: 'open', id: 6 });
   });
 
+  it('opens the form at the day and time that were picked in the calendar', () => {
+    const own = state({ inbox: [] });
+    own.cfg.types = [{ ...own.cfg.types[0]!, hourly: true }];
+    house.lv.value = own;
+    house.openLeave.value = { day: '2027-01-18', t1: 600, mins: 120 };
+    draw();
+    expect(house.openLeave.value).toBeNull();
+    expect(button('ขอลา').getAttribute('aria-selected')).toBe('true');
+    expect(button('วันที่').textContent).toContain('18 ม.ค. 2570');
+    type('เหตุผล', 'ไปธนาคาร');
+    press('ลงวันลา');
+    expect(last()).toMatchObject({ op: 'new', from: '2027-01-18', to: '2027-01-18', part: 'hours' });
+    expect(last()).toMatchObject({ t1: '10:00', t2: '12:00' });
+    // another day, while the window is open: the form is filled in again
+    act(() => {
+      house.openLeave.value = { day: '2027-01-20' };
+    });
+    expect(button('วันเริ่ม').textContent).toContain('20 ม.ค. 2570');
+    expect(button('ช่วงเวลา').textContent).toBe('เต็มวัน');
+  });
+
   it('lets who asked change, remind and take back, and asks twice before the last', () => {
     vi.useFakeTimers({ now: Date.UTC(2027, 0, 4, 3) });
     const mine = ask({ uid: 'me', name: 'ตุ่น', mine: true, can: false, waits: ['mod'] });

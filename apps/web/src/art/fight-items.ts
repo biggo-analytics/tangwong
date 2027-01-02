@@ -381,17 +381,3 @@ export function drawStallTop(g: CanvasRenderingContext2D, x: number, y: number) 
   if (stallPic.complete && stallPic.naturalWidth)
     g.drawImage(stallPic, Math.round(x - STALL_W / 2), Math.round(y - STALL_H));
 }
-
-/** The fist: small, with a purple-grey outline and the lines of the knuckles. */
-export function drawFist(g: CanvasRenderingContext2D, x: number, y: number) {
-  const rows = ['.XXXXX.', 'XsSsSsX', 'XsssssX', 'XsssssX', '.XXXXX.'];
-  const col: Record<string, string> = { X, s: '#F6CFA8', S: '#D99B73' };
-  rows.forEach((row, j) => {
-    for (let i = 0; i < row.length; i++) {
-      const c = col[row[i]!];
-      if (!c) continue;
-      g.fillStyle = c;
-      g.fillRect(Math.round(x) - 3 + i, Math.round(y) - 2 + j, 1, 1);
-    }
-  });
-}

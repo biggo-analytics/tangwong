@@ -48,7 +48,7 @@ function describe(packed: number) {
 export function pokViews(s: PokState) {
   const n = s.seats.length;
   const fallback = (id: string | null) => viewPok(s, id, pokCalculations);
-  if (n < 2 || n > 9 || s.phase === 'waiting' || s.phase === 'cut') return fallback;
+  if (n < 2 || n > 10 || s.phase === 'waiting' || s.phase === 'cut') return fallback;
   const labels: (string | null)[] = [];
   let counts: number;
   try {

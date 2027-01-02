@@ -117,10 +117,9 @@ export interface Layout {
 }
 export const EMPTY_LAYOUT: Layout = { ver: 0, land: [], rooms: [], corridors: [] };
 
-/** A plot is any rectangle of tiles, at least 2 × 2 and at most 64 on a side. A tap makes this size. */
+/** A plot is any rectangle of tiles, at least 2 × 2 and at most 64 on a side. */
 export const LAND_MIN = 2;
 export const LAND_SIDE_MAX = 64;
-export const LAND_TAP = { w: 8, h: 8 } as const;
 /**
  * Total area of new land (8192 tiles). Each plot is painted on its own canvas of at most 64 × 64 tiles, so 8192 tiles is
  * about 2 megapixels (8 MB) at most, and the map stays inside the LAND_LIMIT coordinates. The whole office-wing plan
@@ -215,7 +214,8 @@ export type LayoutReason =
   | 'bad_prefab'
   | 'decor_limit'
   | 'no_face'
-  | 'land_cut';
+  | 'land_cut'
+  | 'room_owned';
 
 export const LAYOUT_REASON_TH: Record<LayoutReason, string> = {
   overlap: 'ซ้อนกับของที่สร้างไว้แล้ว',
@@ -239,6 +239,7 @@ export const LAYOUT_REASON_TH: Record<LayoutReason, string> = {
   decor_limit: 'ของแต่งบ้านเต็มแล้ว ใส่ห้องพร้อมใช้นี้ไม่ได้',
   no_face: 'เว้นที่ว่างใต้ห้อง 2 ช่องสำหรับผนังหน้า',
   land_cut: 'ผังนี้ตัดส่วนที่เชื่อมบ้านกับที่ดินที่ซื้อไว้ ทำให้ที่ดินแยกจากบ้าน',
+  room_owned: 'เฉพาะเจ้าของห้องเท่านั้นที่แต่งห้องนี้ได้',
 };
 
 export type LayoutOp =

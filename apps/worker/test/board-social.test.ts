@@ -1,25 +1,16 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { NOTE_COMMENTS_MAX, type SpaceServerMsg } from '@tangwong/protocol';
+import { NOTE_COMMENTS_MAX } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { api, connect, inviteAndJoin, newHouse, signup } from './helpers';
-
-const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
+import { api } from './helpers';
+import { trio as members, open } from './note-kit';
 
 async function trio() {
-  const a = await signup('เจ้าบ้าน');
-  const b = await signup('บอย');
-  const c = await signup('แพรว');
-  const { id } = await newHouse(a.cookie);
-  await inviteAndJoin(a.cookie, b.cookie, id);
-  await inviteAndJoin(a.cookie, c.cookie, id);
-  const ca = await open(id, a.cookie);
-  const cb = await open(id, b.cookie);
-  const cc = await open(id, c.cookie);
-  for (const x of [ca, cb, cc]) await x.next('welcome');
+  const group = await members();
+  const { ca, cb, cc } = group;
   cb.send({ t: 'note.add', text: 'โน้ตของบอย', color: 0 });
   const note = (await ca.next('note')).note;
   await cc.next('note');
-  return { a, b, c, id, ca, cb, cc, note };
+  return { ...group, note };
 }
 
 it('hearts a note once per person and takes it back', async () => {

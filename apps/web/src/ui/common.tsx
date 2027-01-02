@@ -3,6 +3,7 @@ import { type ComponentChildren, createContext } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { cardURL } from '../art/cards.js';
+import type { HouseSession } from '../lib/house';
 import { language, t } from '../lib/i18n';
 import { openManual } from '../lib/manual';
 import { mode } from '../lib/store';
@@ -20,6 +21,12 @@ export function HelpButton({ at }: { at: string }) {
       <Icon name="help" />
     </button>
   );
+}
+
+/** Beside what is said of somebody who is on leave today (ui/OffDays.tsx, ADR 0058). */
+export function OffMark({ house, uid }: { house: HouseSession; uid: string | undefined }) {
+  const text = house.off.value.who.get(uid ?? '');
+  return text ? <em class="offm">{text}</em> : null;
 }
 
 /** The `ref` of a box somebody has just asked for. Safari heeds `autofocus` only for what a page opens with. */

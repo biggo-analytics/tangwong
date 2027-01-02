@@ -257,7 +257,7 @@ as devices of their own, even beside a browser on the same machine.
 
 ## Let an AI assistant read a house
 
-- **Open from:** **สมาชิก → ตั้งค่าบ้าน**, heading **อนุญาตให้ AI อ่าน** (allow AI to read), then connect from the assistant
+- **Open from:** **สมาชิก → ตั้งค่าบ้าน**, **ผู้ช่วย AI** (AI assistants), **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read this house), then connect from the assistant
 - **What it does:** Let your AI assistant read the house with your rights
 - **Who can use it:** The owner or co-owner switches it on, members connect · every plan
 - **Limits:** Read only
@@ -272,8 +272,8 @@ coming. The assistant must be able to use an MCP server (Model Context Protocol)
 - **Who can use it:** Members of houses that allow it · every plan
 - **Limits:** 20 houses per connection
 
-1. The owner of the house or a co-owner opens **สมาชิก → ตั้งค่าบ้าน** (members, house settings), finds **อนุญาตให้ AI
-   อ่าน** (let AI read), and presses **เปิดให้ AI อ่าน** (turn on). It is off at first.
+1. The owner of the house or a co-owner opens **สมาชิก → ตั้งค่าบ้าน** (members, house settings), finds **ผู้ช่วย AI**
+   (AI assistants), and turns on the switch **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read this house). It is off at first.
 2. In your assistant, add an MCP server with the address `https://tangwong.biggo-analytics.dev/mcp`. Each assistant has
    its own place for this.
 3. The assistant opens the page **เชื่อมต่อผู้ช่วย AI** (connect an AI assistant) in your browser. If you are not signed
@@ -318,7 +318,7 @@ is not an order for the assistant.
 - **Your own connections**: the home page shows **แอปที่เชื่อมต่อ** (connected apps), with the houses and the last use
   of each. Press **ตัดการเชื่อมต่อ** (disconnect) to end one at once. The list is there only while something is
   connected.
-- **For the whole house**: the owner or a co-owner presses **ปิดการอ่านของ AI** (stop reading by AI). It stops for
+- **For the whole house**: the owner or a co-owner switches off **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read this house). It stops for
   everybody at once. If it is turned on again later, everybody has to connect again.
 - **ดูว่าใครใช้ผู้ช่วยตัวไหน** (see who uses which assistant) in the same place shows the owner and the co-owners the
   last 50 reads: who, with which app, what kind and when. It never shows what was read. Entries are kept for 90 days.

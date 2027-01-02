@@ -129,7 +129,6 @@ export type Vote =
   | (Base & { type: 'signup'; max?: number; entries: Entry[] })
   | (Base & { type: 'ask'; questions: Question[]; next: number });
 
-export type VoteType = Vote['type'];
 type ViewBase = { id: number; title: string; by: string; at: number; closeAt: number; closedAt?: number; own: boolean };
 /** An option as a viewer sees it: `by` is who added it (shown only when the vote shows names), `mine` is true for the viewer's own. */
 export type VoteOptionView = { id: number; name: string; link?: string; pic?: string; by?: string; mine?: boolean };

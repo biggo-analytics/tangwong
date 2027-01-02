@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { UndoStep } from '../../lib/task-undo';
 import { Icon, Modal } from '../common';
-import { type Board, type Filter, isHelper, labelStyle, NO_FILTER, nameOf, tk, whoColor } from './data';
+import { type Filter, isHelper, labelStyle, NO_FILTER, nameOf, tk, whoColor } from './data';
 import type { QuickStep } from './Quick';
 
 /** The window over the boards. */
@@ -526,8 +526,6 @@ export function SwitchRow(props: {
     </div>
   );
 }
-
-export const boardOf = (id: string, list: Board[]) => list.find((b) => b.id === id);
 
 /** Brings a column into view. A swipe that is still rolling wins over it, so it is asked for once more after that. */
 export function showColumn(id: string) {

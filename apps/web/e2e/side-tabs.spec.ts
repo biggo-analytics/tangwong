@@ -23,7 +23,7 @@ test('the games dialog shows live table details without replacing rooms or reope
   await expect(gamesBtn).toHaveAttribute('aria-expanded', 'true');
   const pok = gallery.locator('[data-room="pok"] article.wong, article.wong[data-room="pok"]');
   await expect(pok).toContainText('วงป๊อกเด้ง');
-  await expect(pok.locator('.seats')).toContainText('0/6');
+  await expect(pok.locator('.seats')).toContainText('0/10');
   const create = gallery.getByRole('button', { name: 'ตั้งวงใหม่' });
   await expect(create).toBeVisible();
   // nobody sits yet: no count on the button
@@ -34,23 +34,25 @@ test('the games dialog shows live table details without replacing rooms or reope
   await expect(other.getByRole('button', { name: 'ตั้งวงใหม่' })).toHaveCount(0);
   const spy = other.locator('article[data-game="spy"]');
   await expect(spy.getByRole('button', { name: /เปิดวง/ })).toHaveCount(0);
-  await spy.getByRole('button', { name: 'วิธีเล่น' }).click();
-  await expect(spy.locator('.gallery-rules')).toContainText('สายลับ');
+  await spy.getByRole('button', { name: 'วิธีเล่น', exact: true }).click();
+  const howTo = b.getByRole('dialog', { name: 'วิธีเล่นหาสายลับ' });
+  await expect(howTo).toContainText('สายลับ');
+  await howTo.getByRole('button', { name: 'ปิด', exact: true }).click();
   await other.locator('article[data-game="pokdeng"]').click({ position: { x: 42, y: 36 } });
   await expect(other).toBeHidden();
   await b.getByRole('button', { name: /นั่งลงเล่น/ }).click();
   await expect(gamesBtn).toHaveAccessibleName('เล่น 1 วงมีคนเล่น');
   await expect(gamesBtn.locator('.nbadge')).toHaveText('1');
   await expect(pok).toContainText('แพรว');
-  await expect(pok.locator('.seats')).toContainText('1/6');
+  await expect(pok.locator('.seats')).toContainText('1/10');
   await gallery.getByRole('button', { name: 'มีคนเล่น', exact: true }).click();
   await expect(gallery.locator('.gallery-card')).toHaveCount(1);
   await expect(pok.locator('.gallery-live')).toBeVisible();
 
-  // the new-table button opens the same window as the dock's ตั้งวง
+  // the new-table button opens the games window in the mode where a card opens another table
   await create.click();
   await expect(gallery).toBeHidden();
-  await expect(a.getByRole('dialog', { name: 'เกม', exact: true })).toBeVisible();
+  await expect(a.getByRole('dialog', { name: 'ตั้งวงใหม่', exact: true })).toBeVisible();
   await a.keyboard.press('Escape');
 
   // A saved preference from the former tab layout cannot reopen a dialog on reload.

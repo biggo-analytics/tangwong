@@ -128,39 +128,48 @@ describe('board-game sets', () => {
     expect((await place(o, 'board-hos', 600, 200)).table).toBe('hos-3');
   });
 
-  it('deleting a set while a game runs is refused; the piece and the table stay', async () => {
+  it('deleting a set never closes its table, even while a game runs; only the tables list closes it', async () => {
     const { id, owner, o } = await setup();
     const set = await place(o, 'board-xo');
     const t = await play(id, owner.cookie, 'xo-1');
-    o.send({ t: 'decor.del', id: set.id });
-    expect((await o.next('error')).code).toBe('set_playing');
-    expect(await sql(id, 'SELECT id FROM decor WHERE id = ? AND gone_with IS NULL', set.id)).toHaveLength(1);
-    // delete-many turns it down too
-    o.send({ t: 'decor.delMany', ids: [set.id] });
-    expect((await o.next('decor.result')).skipped).toEqual([set.id]);
-    expect(await sql(id, 'SELECT id FROM decor WHERE id = ? AND gone_with IS NULL', set.id)).toHaveLength(1);
-    // the table cannot be removed on its own from the tables list either
-    const res = await api(`/api/houses/${id}/tables/xo-1/delete`, { body: {}, cookie: owner.cookie });
-    expect(res.status).toBe(409);
-    t.ws.close();
-  });
-
-  it('deleting an idle set closes its table; undo brings the piece and a table back', async () => {
-    const { id, owner, o, g } = await setup();
-    const set = await place(o, 'board-xo');
+    // while the set stands there, the table cannot be removed from the tables list
+    const remove = () => api(`/api/houses/${id}/tables/xo-1/delete`, { body: {}, cookie: owner.cookie });
+    expect((await remove()).status).toBe(409);
     o.send({ t: 'decor.del', id: set.id });
     await o.next('decor.gone', (m) => m.id === set.id);
-    const gone = await g.next('tables', (m) => !m.tables.some((t) => t.table === 'xo-1'));
-    expect(gone.tables.some((t) => t.game === 'xo')).toBe(false);
-    await expect(connect(`/api/houses/${id}/tables/xo-1/ws`, owner.cookie)).rejects.toThrow('404');
-    // undo: the set is back, with a table again (the same id while it is free)
+    const late = await connect<M>(`/api/houses/${id}/ws`, owner.cookie);
+    const w = await late.next('welcome');
+    expect(w.tables?.find((x) => x.table === 'xo-1')).toMatchObject({ game: 'xo', live: true });
+    // the game goes on
+    t.send({ t: 'mark', cell: 4 });
+    await t.next('state', (m) => (m.view as { board: number[] }).board[4] === 1);
+    // undo: the set takes the same table again
     o.send({ t: 'decor.undo' });
     const back = await o.next('decor.batch', (m) => m.decor.some((d) => d.id === set.id));
     expect(back.decor.find((d) => d.id === set.id)?.table).toBe('xo-1');
-    await g.next('tables', (m) => m.tables.some((t) => t.table === 'xo-1'));
-    const t = await connect<TableServerMsg<unknown>>(`/api/houses/${id}/tables/xo-1/ws`, owner.cookie);
-    await t.next('welcome');
     t.ws.close();
+  });
+
+  it('a set takes a table that has no set before it opens another', async () => {
+    const { id, owner, o } = await setup();
+    const add = await api(`/api/houses/${id}/tables`, {
+      body: { game: 'hos', name: 'วงหลังเลิกงาน' },
+      cookie: owner.cookie,
+    });
+    expect(add.status).toBe(201);
+    expect((await place(o, 'board-hos', 200, 200)).table).toBe('hos-1');
+    const second = await place(o, 'board-hos', 300, 200);
+    expect(second.table).toBe('hos-2');
+    // the table keeps its name, and is still open once its set is gone
+    o.send({ t: 'decor.del', id: second.id });
+    await o.next('decor.gone', (m) => m.id === second.id);
+    const late = await connect<M>(`/api/houses/${id}/ws`, owner.cookie);
+    const w = await late.next('welcome');
+    expect(w.tables?.filter((t) => t.game === 'hos').map((t) => [t.table, t.name])).toEqual([
+      ['hos-1', 'วงหลังเลิกงาน'],
+      ['hos-2', expect.any(String)],
+    ]);
+    expect((await place(o, 'board-hos', 400, 200)).table).toBe('hos-2');
   });
 
   it('undo gives the set another table when its old id was taken meanwhile', async () => {
@@ -187,20 +196,14 @@ describe('board-game sets', () => {
     return { room, set };
   }
 
-  it('deleting the room closes the table of its set at once; undoing the room opens it again', async () => {
-    const { id, owner, o, g } = await setup();
+  it('deleting the room leaves the table open; a new set takes it, and the returning set gets another', async () => {
+    const { id, o, g } = await setup();
     const { room, set } = await roomWithSet(o);
     expect(set.table).toBe('xo-1');
-    await g.next('tables', (m) => m.tables.some((t) => t.table === 'xo-1'));
     o.send({ t: 'room.del', id: room.id });
     await o.next('layout', (m) => m.did === 'room.del');
-    // the list loses the table the moment the set is hidden, and nobody can sit there
-    await g.next('tables', (m) => !m.tables.some((t) => t.table === 'xo-1'));
-    await expect(connect(`/api/houses/${id}/tables/xo-1/ws`, owner.cookie)).rejects.toThrow('404');
-    // its id is free for a new set meanwhile
     const other = await place(o, 'board-xo', 62 * 16, 14 * 16);
     expect(other.table).toBe('xo-1');
-    // undo: the set is back with a table (the old id was taken, so the next one)
     o.send({ t: 'room.undo', id: room.id });
     const back = await o.next('decor.batch', (m) => m.decor.some((d) => d.id === set.id));
     expect(back.decor.find((d) => d.id === set.id)?.table).toBe('xo-2');
@@ -220,54 +223,20 @@ describe('board-game sets', () => {
     await g.next('tables', (m) => m.tables.some((t) => t.table === 'xo-1'));
   });
 
-  it('preserves private and blocked sets through refused piece, batch and room deletions', async () => {
+  it('a private table stays private when its set or its room is deleted', async () => {
     const { id, owner, guest, o } = await setup();
     const { room, set } = await roomWithSet(o);
-    const other = await place(o, 'board-hos', 63 * 16, 7 * 16);
     const table = `/api/houses/${id}/tables/${set.table}`;
-    const edit = async (access: { private: boolean; allow: string[]; deny: string[] }) =>
-      expect((await api(table, { body: { access }, cookie: owner.cookie })).status).toBe(200);
-    await edit({ private: true, allow: [owner.uid], deny: [] });
-    const active = await play(id, owner.cookie, other.table!);
-    o.send({ t: 'room.del', id: room.id });
-    expect((await o.next('error')).code).toBe('set_restricted');
-    await expect(connect(`${table}/ws`, guest.cookie)).rejects.toThrow('403');
-    o.send({ t: 'decor.del', id: set.id });
-    expect((await o.next('error')).code).toBe('set_restricted');
-    await edit({ private: false, allow: [], deny: [guest.uid] });
-    o.send({ t: 'decor.delMany', ids: [set.id] });
-    expect((await o.next('error')).code).toBe('set_restricted');
-    expect((await o.next('decor.result')).skipped).toEqual([set.id]);
-    expect(await sql(id, 'SELECT id FROM rooms WHERE id = ? AND deleted_at IS NULL', room.id)).toHaveLength(1);
-    expect(await sql(id, 'SELECT id FROM decor WHERE id = ? AND gone_with IS NULL', set.id)).toHaveLength(1);
-    await expect(connect(`${table}/ws`, guest.cookie)).rejects.toThrow('403');
-    await edit({ private: false, allow: [], deny: [] });
+    const body = { access: { private: true, allow: [owner.uid], deny: [] } };
+    expect((await api(table, { body, cookie: owner.cookie })).status).toBe(200);
     o.send({ t: 'decor.del', id: set.id });
     await o.next('decor.gone', (m) => m.id === set.id);
+    await expect(connect(`${table}/ws`, guest.cookie)).rejects.toThrow('403');
     o.send({ t: 'decor.undo' });
     await o.next('decor.batch', (m) => m.decor.some((d) => d.id === set.id));
-    const admitted = await connect(`${table}/ws`, guest.cookie);
-    admitted.ws.close();
-    active.ws.close();
-  });
-
-  it('a room with a running game is not deleted: the set, its table and the room stay', async () => {
-    const { id, owner, o } = await setup();
-    const { room, set } = await roomWithSet(o);
-    const idle = await place(o, 'board-hos', 63 * 16, 7 * 16);
-    expect(idle.table).toBe('hos-1');
-    const t = await play(id, owner.cookie, 'xo-1');
     o.send({ t: 'room.del', id: room.id });
-    expect((await o.next('error')).code).toBe('set_playing');
-    expect(await sql(id, 'SELECT id FROM rooms WHERE id = ? AND deleted_at IS NULL', room.id)).toHaveLength(1);
-    expect(
-      await sql(id, 'SELECT id FROM decor WHERE gone_with IS NULL AND id IN (?, ?)', set.id, idle.id),
-    ).toHaveLength(2);
-    // the idle set's table was reopened after the refused try
-    const welcome = await connect<TableServerMsg<unknown>>(`/api/houses/${id}/tables/hos-1/ws`, owner.cookie);
-    await welcome.next('welcome');
-    welcome.ws.close();
-    t.ws.close();
+    await o.next('layout', (m) => m.did === 'room.del');
+    await expect(connect(`${table}/ws`, guest.cookie)).rejects.toThrow('403');
   });
 
   it('the table summary carries the position, and changes with each move', async () => {

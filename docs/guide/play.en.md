@@ -23,8 +23,10 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 4. Press the start button, such as **เริ่มเล่น** (start playing) or **เริ่มเกม** (start the game).
 
 A new house has one Pok Deng table and one dummy table. If the game you want has no table, somebody with the right
-**จัดวงเกม** (manage game tables) presses **เปิดวง** (open a table). The short rules of every game are in **วิธีเล่น →
-เกม** (how to play, games) at the bottom of the side panel.
+**จัดวงเกม** (manage game tables) presses **เปิดวง** (open a table). No furniture is needed. For one more table, press
+**ตั้งวงใหม่** (new table) in **วงเกม** and choose the game: the table opens and you are taken to it. For the short rules, press **วิธีเล่น** (how to play) on a game card in **วงเกม**, or the question mark button at the
+top of a table (draw and guess has it at the top of its window). **วิธีเล่น → เกม** at the bottom of the side panel lists
+every game together.
 
 ### Private tables and player blocks
 
@@ -37,8 +39,8 @@ Enable **วงส่วนตัว** to pick who may play and watch, or leave 
 excluded players and returns their chips. The table name stays visible. Opening a private table to new people starts a
 fresh board, keeps the remaining seats and chips, and hides older chat and round replays.
 
-Before deleting a board game set or its room, a table manager must clear any private access or block list for that
-table. Closing a table, making it private or excluding the guest host ends its temporary guest session.
+Deleting a board game set or its room does not close its table: the name, the rules, the access list and the chips
+stay. Closing a table, making it private or excluding the guest host ends its temporary guest session.
 
 Any member can open **เล่น → วงเกม → เล่นข้ามวัน · ทัวร์นาเมนต์ → บล็อกผู้เล่น** to stop direct game invitations between two
 people. This cancels ringing invitations and pending correspondence games involving both people. Games already under
@@ -154,22 +156,22 @@ themselves when no person is left at the table. “เล่นกับคน�
 
 In every game, a person who sits at the table can press **เริ่มใหม่** (start over) at the top and confirm it. Everybody who
 is seated has to agree within 30 seconds. Bots agree by themselves. Then the board and the numbers of wins go back to 0, and
-all keep their seats. In a game with chips, the chips put in for that round go back to everyone. In Pok Deng this works until
+all keep their seats. In a game with chips, everyone keeps the chips they hold now, and finished rounds are not undone. In Pok Deng this works until
 the cards are dealt. After that, play the round to its end first.
 
 ## The nine games
 
-| Game                    | Players                           | Time at first                   | When it runs out                                  | It ends when                                               | Tables in a house |
-| ----------------------- | --------------------------------- | ------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- | ----------------- |
-| ป๊อกเด้ง (Pok Deng)       | 2 to 9 with the dealer (set to 6) | 12 seconds a turn               | No third card                                     | You stop; it goes round by round                           | 4                 |
-| ดัมมี่ (dummy)             | 2 to 4                            | 45 seconds a turn               | Draws and discards for you                        | Somebody has 500 points                                    | 2                 |
-| โอเอ็กซ์ (XO)             | 2                                 | 15 seconds a turn               | Takes the first free square                       | One side has won 2 boards                                  | 8                 |
-| หมากฮอส (Thai checkers) | 2                                 | 45 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
-| หมากรุกสากล (chess)      | 2                                 | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
-| หมากรุกไทย (makruk)      | 2                                 | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
-| หาสายลับ (find the spy)  | 3 to 8                            | 8 minutes a round               | Everybody votes a last time on the spy            | The spy is caught, or names the place                      | 4                 |
-| ตอไม้กลางป่า (stumps)     | 3 to 6                            | 15 seconds a round              | Chooses at random for you                         | The fruit bag is empty, and one more round is over         | 4                 |
-| สีไหนเอ่ย (colour clue)   | 3 to 8                            | 60 seconds to clue, 45 to guess | Pins the cell you marked, or skips the clue giver | Somebody has the goal and everyone has given as many clues | 4                 |
+| Game                    | Players                             | Time at first                   | When it runs out                                  | It ends when                                               | Tables in a house |
+| ----------------------- | ----------------------------------- | ------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- | ----------------- |
+| ป๊อกเด้ง (Pok Deng)       | 2 to 10 with the dealer (set to 10) | 12 seconds a turn               | No third card                                     | You stop; it goes round by round                           | 4                 |
+| ดัมมี่ (dummy)             | 2 to 4                              | 45 seconds a turn               | Draws and discards for you                        | Somebody has 500 points                                    | 2                 |
+| โอเอ็กซ์ (XO)             | 2                                   | 15 seconds a turn               | Takes the first free square                       | One side has won 2 boards                                  | 8                 |
+| หมากฮอส (Thai checkers) | 2                                   | 45 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หมากรุกสากล (chess)      | 2                                   | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หมากรุกไทย (makruk)      | 2                                   | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หาสายลับ (find the spy)  | 3 to 8                              | 8 minutes a round               | Everybody votes a last time on the spy            | The spy is caught, or names the place                      | 4                 |
+| ตอไม้กลางป่า (stumps)     | 3 to 6                              | 15 seconds a round              | Chooses at random for you                         | The fruit bag is empty, and one more round is over         | 4                 |
+| สีไหนเอ่ย (colour clue)   | 3 to 8                              | 60 seconds to clue, 45 to guess | Pins the cell you marked, or skips the clue giver | Somebody has the goal and everyone has given as many clues | 4                 |
 
 Only Pok Deng uses chips. The other games count points or boards won. The numbers in this table are the values at first, and
 [each table can have its own](#open-tables-and-set-the-rules).
@@ -211,7 +213,7 @@ not chips.
 - **Open from:** **เล่น → วงเกม** → Pok Deng
 - **What it does:** Play against the dealer with house chips
 - **Who can use it:** Everyone · every plan
-- **Limits:** 2 to 9 players; chips have no monetary value
+- **Limits:** 2 to 10 players; chips have no monetary value
 
 1. Press a free seat, then **นั่งลงเล่น** (sit down to play). The table takes its number of chips from your balance and puts
    them in front of you, 1,000 at first.
@@ -222,6 +224,10 @@ not chips.
 
 Another person becomes the dealer every 5 rounds. When you leave the table, the chips you have left go back to your balance.
 You cannot leave in the middle of a round.
+
+Against bots you win no more chips than you had at risk. A player wins at most the chips they have on the table in a round.
+A dealer wins from all bots together at most the chips they had when the round started. Between people everything is paid
+as before. A round in which one person plays alone with bots does not count in the league.
 
 The tools at the table help you. **โหมดมือใหม่ โค้ชช่วยคิด** (beginner mode with a coach) says whether to draw. With
 **บีบไพ่เอง** (peel the card yourself) you open your cards slowly. **ย้อนดูตาที่ผ่านมา** (look back) shows earlier rounds. The
@@ -319,9 +325,11 @@ side panel, then **จัดวง** (tables).
 - **ให้เติมบอทได้** (bots allowed): switch it off for people only.
 - **ปิดวง** (close the table) works between rounds. People who sit there get their chips back. A house keeps at least one
   table.
+- On a card in **วงเกม**, the bin button closes the table after a second press. It works when nobody sits there; delete a
+  board-game set that stands at the table first.
 
-People with the right **แต่งบ้าน** (decorate) can place a set from the category **เกมกระดาน** (board games). Each set has its
-own table, and to close that table you delete the set. Other members can press the gear at the top of a table to read
+People with the right **แต่งบ้าน** (decorate) can place a set from the category **เกมกระดาน** (board games). A placed set takes a table of its game that has no set, and a new table is opened only when every table has one.
+Deleting the set leaves the table open. To close it, delete the set and then press **ปิดวง** (close) in the table list. Other members can press the gear at the top of a table to read
 **กติกาวง** (the rules), but not to change them.
 
 ## Chips and the league
@@ -345,7 +353,7 @@ top right corner. When a narrow screen leaves it out, look in **ลีก → �
 | Remind or let go        | The lender can press **ทวง** (remind) once a day, or **ยกให้** (let it go) when the chips need not come back                                                                                            |
 | Open loans              | 3 for each friend, and 10 for each person, given and taken together                                                                                                                                    |
 
-The window **ลีก** counts only games with chips. **ตารางลีก** (league table) adds up every round since the house began.
+The window **ลีก** counts only games with chips, and not the rounds in which one person plays alone with bots. **ตารางลีก** (league table) adds up every round since the house began.
 **สรุปคืนนี้** (tonight) counts from midnight in Thailand. **เหรียญและฉายา** (medals and titles) shows who has which medal, such
 as “ล้อมวงครั้งแรก” for the first round that you finish.
 

@@ -9,7 +9,7 @@ import type { Agenda } from './agenda';
 import { type OnEntry, Sign, stateOf } from './Bits';
 import type { Spot } from './data';
 import { isDue, keyOf, labelOf, layerOf } from './look';
-import { type GridProps, isOff, spansOf } from './Month';
+import { type GridProps, isOff, offClass, spansOf } from './Month';
 import { anchorOf } from './Pop';
 
 /** Pixels of an hour, and the minutes that the smallest box covers with its one line of text. */
@@ -223,7 +223,7 @@ export function Hours(
               <button
                 type="button"
                 key={d}
-                class={`${d === now ? 'today' : ''}${isOff(d, p) ? ' off' : ''}`}
+                class={`${d === now ? 'today' : ''}${offClass(d, p)}`}
                 aria-label={[longDay(d, now), d === now && 'วันนี้', p.off.get(d)].filter(Boolean).join(', ')}
                 onClick={() => p.onDay(d)}
               >
@@ -249,7 +249,7 @@ export function Hours(
             // biome-ignore lint/a11y/useKeyWithClickEvents: as above
             <div
               key={d}
-              class={`cal-col${isOff(d, p) ? ' off' : ''}`}
+              class={`cal-col${offClass(d, p)}`}
               data-day={d}
               onPointerDown={draw}
               onClick={(ev) => {

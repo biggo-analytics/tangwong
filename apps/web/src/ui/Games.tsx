@@ -1,14 +1,16 @@
 import type { TableSummary } from '@tangwong/protocol';
-import { INSTALLED } from '../games';
+import { INSTALLED, installed } from '../games';
 import { HELP } from '../lib/manual';
 import { Modal } from './common';
 import { GameCover } from './GameCover';
+import { HowToButton } from './HowToButton';
+import '../styles/howto.css';
 
 /** What the games popup says about each game (the modules only carry a name). */
 export const GAME_INFO: Record<string, { desc: string; pills: string[]; how: string }> = {
   pokdeng: {
     desc: 'ผลัดกันเป็นเจ้ามือ ลงชิปแล้วลุ้นป๊อกแปดป๊อกเก้า',
-    pills: ['2 ถึง 7 คน', 'ตาละ 1–2 นาที', 'ใช้ชิป'],
+    pills: ['2 ถึง 10 คน', 'ตาละ 1–2 นาที', 'ใช้ชิป'],
     how: 'ระบบแจกไพ่และคิดชิปให้ เติมบอทได้ถ้าคนไม่ครบ',
   },
   dummy: {
@@ -79,6 +81,8 @@ export function GamesModal(props: {
   tables: TableSummary[];
   /** People in the draw & guess circle right now. */
   drawers: string[];
+  /** Opened by ตั้งวงใหม่: every card opens another table (draw & guess still opens the board). */
+  fresh?: boolean;
   onPlay: (game: string) => void;
   onBoard: () => void;
 }) {
@@ -87,9 +91,9 @@ export function GamesModal(props: {
       open={props.open}
       onClose={props.onClose}
       icon="cards"
-      title="เกม"
-      sub="เลือกเกมแล้วชวนเพื่อนในบ้าน"
+      title={props.fresh ? 'ตั้งวงใหม่' : 'เกม'}
       help={HELP.games}
+      sub={props.fresh ? 'เลือกเกม ระบบเปิดวงใหม่แล้วพาเข้าไปเลย' : 'เลือกเกมแล้วชวนเพื่อนในบ้าน'}
     >
       <div class="gm-grid">
         {GAME_ENTRIES.map((e) => {
@@ -97,38 +101,48 @@ export function GamesModal(props: {
           const tables = props.tables.filter((t) => t.game === e.id);
           const players = e.id === 'drawguess' ? props.drawers : tables.flatMap((t) => t.players.map((p) => p.name));
           const seats = tables.reduce((n, t) => n + t.seats, 0);
+          const fresh = props.fresh && e.id !== 'drawguess';
+          const full = fresh && tables.length >= (installed(e.id)?.module.maxTables ?? 0);
           const live = tables.some((t) => t.live) || (e.id === 'drawguess' && players.length > 0);
           return (
-            <button
-              type="button"
-              key={e.id}
-              class="gm-card"
-              aria-label={`เล่น${e.name}${players.length ? ` กับ ${players.join(', ')}` : ''}`}
-              onClick={() => {
-                props.onClose();
-                if (e.id === 'drawguess') props.onBoard();
-                else props.onPlay(e.id);
-              }}
-            >
-              <span class="gm-art">
-                <GameCover game={e.id} />
-                {live && <span class="gm-tag">กำลังเล่น</span>}
-              </span>
-              <span class="gm-text">
-                <b>{e.name}</b>
-                <small>{info?.pills.join(' · ')}</small>
-                <span>{info?.desc}</span>
-              </span>
-              <span class="gm-who">
-                <span>
-                  {players.length > 0
-                    ? `${players.slice(0, 4).join(', ')}${players.length > 4 ? ` +${players.length - 4}` : ''}`
-                    : 'ยังไม่มีใครเล่น'}
+            <div class="gm-cell" key={e.id}>
+              <button
+                type="button"
+                class="gm-card"
+                aria-label={
+                  fresh ? `ตั้งวง${e.name}ใหม่` : `เล่น${e.name}${players.length ? ` กับ ${players.join(', ')}` : ''}`
+                }
+                onClick={() => {
+                  props.onClose();
+                  if (e.id === 'drawguess') props.onBoard();
+                  else props.onPlay(e.id);
+                }}
+              >
+                <span class="gm-art">
+                  <GameCover game={e.id} />
+                  {live && <span class="gm-tag">กำลังเล่น</span>}
                 </span>
-                {seats > 0 && <em>{`${players.length}/${seats} ที่`}</em>}
-              </span>
-              <span class="gm-go">{players.length ? 'ร่วมเล่น' : 'เปิดวงเล่น'}</span>
-            </button>
+                <span class="gm-text">
+                  <b>{e.name}</b>
+                  <small>{info?.pills.join(' · ')}</small>
+                  <span>{info?.desc}</span>
+                </span>
+                <span class="gm-who">
+                  <span>
+                    {players.length > 0
+                      ? `${players.slice(0, 4).join(', ')}${players.length > 4 ? ` +${players.length - 4}` : ''}`
+                      : 'ยังไม่มีใครเล่น'}
+                  </span>
+                  {seats > 0 && <em>{`${players.length}/${seats} ที่`}</em>}
+                </span>
+                <span class="gm-go">
+                  {full ? 'วงเต็มแล้ว' : fresh ? 'ตั้งวงใหม่' : players.length ? 'ร่วมเล่น' : 'เปิดวงเล่น'}
+                </span>
+              </button>
+              <HowToButton game={e.id} class="btn sm gm-how">
+                วิธีเล่น
+              </HowToButton>
+            </div>
           );
         })}
       </div>

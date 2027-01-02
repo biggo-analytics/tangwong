@@ -24,6 +24,10 @@ export function MeetingReview({ house }: { house: HouseSession }) {
   const [interval, select] = useState<Props['interval']>();
   const [error, setError] = useState(false);
   const [line, setLine] = useState(false);
+  const linked = house.role.value === 'owner' && house.viewOf(house.meetAt.value)?.lineReview;
+  useEffect(() => {
+    if (line && !linked) select(undefined);
+  }, [line, linked]);
   const open = (useLine: boolean) => {
     setLine(useLine);
     const now = house.serverNow();
@@ -47,6 +51,7 @@ export function MeetingReview({ house }: { house: HouseSession }) {
       <div class="mt-range">
         <b>สรุปประชุมตามช่วงเวลา</b>
         <small>เวลาไทย ย้อนหลัง 90 วัน ครั้งละไม่เกิน 4 ชั่วโมง</small>
+        {!house.speechEnabled.value && <small>ระบบปิดการถอดเสียงอยู่ ยังสรุปงานที่เพิ่มในห้องช่วงนี้ได้</small>}
         <label>
           เริ่ม
           <input type="datetime-local" value={from} onInput={(e) => setFrom(e.currentTarget.value)} />
@@ -59,13 +64,15 @@ export function MeetingReview({ house }: { house: HouseSession }) {
         <button type="button" class="btn sm" disabled={house.status.value !== 'open'} onClick={() => open(false)}>
           เปิดร่างสรุปประชุม
         </button>
-        {house.role?.value === 'owner' && house.viewOf(house.meetAt.value)?.lineReview && (
+        {linked && (
           <button type="button" class="btn sm" disabled={house.status.value !== 'open'} onClick={() => open(true)}>
             ตรวจสรุปก่อนส่งกลุ่ม LINE
           </button>
         )}
       </div>
-      {interval && <StandupReview line={line} house={house} interval={interval} close={() => select(undefined)} />}
+      {interval && (!line || linked) && (
+        <StandupReview line={line} house={house} interval={interval} close={() => select(undefined)} />
+      )}
     </>
   );
 }
@@ -288,7 +295,9 @@ function ReviewDialog({ house, sum, interval, close, line }: Props) {
                         ? 'ยังสรุปจากเสียงไม่ได้ แสดงเฉพาะงานและอัปเดตที่บันทึกไว้'
                         : draft.clips
                           ? `คัดตามคำสำคัญ ${draft.clips} ช่วงจาก ${draft.speakers} คน ตรวจผู้พูดและสถานะก่อนส่ง`
-                          : 'ยังไม่มีคำพูด ลองโหลดร่างใหม่หลังถอดเสียง'}
+                          : house.speechEnabled.value
+                            ? 'ยังไม่มีคำพูด ลองโหลดร่างใหม่หลังถอดเสียง'
+                            : 'ไม่มีบทถอดเสียง แสดงเฉพาะงานและอัปเดตที่บันทึกไว้'}
                   {coverage && (
                     <>
                       <br />
@@ -304,27 +313,29 @@ function ReviewDialog({ house, sum, interval, close, line }: Props) {
                 {draft.unresolvedSpeakers?.length && draft.ai !== 'unavailable' ? (
                   <small>ยังสรุปคำพูดของ {draft.unresolvedSpeakers.join(' · ')} ไม่ได้ ตรวจบทถอดเสียงก่อนส่ง</small>
                 ) : null}
-                <div class="su-ai">
-                  <small>เมื่อเลือก AI เครื่องประมวลผลของตั้งวงจะรับบทถอดเสียงทุกช่วงที่มีเนื้อหาเพื่อสรุปแยกคน และอาจปรับคำเฉพาะ</small>
-                  {text !== draft.text ? (
-                    <ConfirmButton
-                      class="btn sm"
-                      label="ให้ AI ช่วยร่าง"
-                      confirm="ใช้ AI แทนที่ร่างที่แก้ไข"
-                      disabled={!connected || !!busy}
-                      onConfirm={() => void load(true)}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      class="btn sm"
-                      disabled={!connected || !!busy}
-                      onClick={() => void load(true)}
-                    >
-                      ให้ AI ช่วยร่าง
-                    </button>
-                  )}
-                </div>
+                {house.speechEnabled.value && (
+                  <div class="su-ai">
+                    <small>เมื่อเลือก AI เครื่องประมวลผลของตั้งวงจะรับบทถอดเสียงทุกช่วงที่มีเนื้อหาเพื่อสรุปแยกคน และอาจปรับคำเฉพาะ</small>
+                    {text !== draft.text ? (
+                      <ConfirmButton
+                        class="btn sm"
+                        label="ให้ AI ช่วยร่าง"
+                        confirm="ใช้ AI แทนที่ร่างที่แก้ไข"
+                        disabled={!connected || !!busy}
+                        onConfirm={() => void load(true)}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        class="btn sm"
+                        disabled={!connected || !!busy}
+                        onClick={() => void load(true)}
+                      >
+                        ให้ AI ช่วยร่าง
+                      </button>
+                    )}
+                  </div>
+                )}
                 <label>
                   {canSend ? `ข้อความที่จะส่งไป ${provider}` : 'ร่างสรุปส่วนตัว'}
                   <textarea

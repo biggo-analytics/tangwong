@@ -1,0 +1,39 @@
+.howto {
+  padding: 4px var(--inset) 20px;
+}
+.howto p {
+  margin: 0 0 10px;
+}
+.howto dl {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.howto dl > div {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.howto dl > div + div {
+  border-top: 1px solid var(--line);
+}
+.howto dt {
+  font-weight: 600;
+}
+.howto dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+.gm-cell {
+  position: relative;
+}
+.gm-cell > .gm-card {
+  width: 100%;
+}
+.gm-how {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}

@@ -10,6 +10,9 @@ import {
 } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import {
+  type AwayTime,
+  type ClockSpan,
+  leaveAway,
   leaveBarrier,
   leaveCarry,
   leaveClash,
@@ -135,6 +138,90 @@ it('reminds at nine on a working morning, and knows the first day back', () => {
       lvReturn(last, new Set(holidays), week) ?? null,
     );
   }
+});
+
+type Away = { who: number; span: LvSpan | ClockSpan };
+const mins = (time = '00:00') => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+/** The reference: who is away on the working days from `first` on, minute by minute. */
+function awayByHand(rows: Away[], first: number, days: number, week: number[], holidays: string[]): AwayTime[] {
+  const out: AwayTime[] = [];
+  const people = [...new Set(rows.map((r) => r.who))].sort((a, b) => a - b);
+  for (let d = first; d < first + days; d++) {
+    const day = date(d);
+    if (!week.includes(new Date(`${day}T00:00:00Z`).getUTCDay()) || holidays.includes(day)) continue;
+    for (const who of people) {
+      const away = new Uint8Array(1441);
+      for (const { who: one, span: s } of rows) {
+        if (one !== who || day < s.from || day > s.to) continue;
+        // a first day that begins after lunch, a last one that ends before it, and whole days between them
+        const [from, to] =
+          'part' in s
+            ? s.part === 'hours'
+              ? [mins(s.t1), mins(s.t2)]
+              : [s.part === 'pm' && day === s.from ? 780 : 0, s.part === 'am' && day === s.to ? 720 : 1440]
+            : [day === s.from ? s.start : 0, day === s.to ? s.end : 1440];
+        away.fill(1, from, Math.max(from!, to!));
+      }
+      const times: AwayTime[] = [];
+      for (let m = 0; m < 1440; m++) {
+        if (!away[m] || (m && away[m - 1])) continue;
+        const to = away.indexOf(0, m);
+        const last = times.at(-1);
+        // nobody works between noon and one
+        if (last && last.to >= 720 && m <= 780) last.to = to;
+        else times.push({ day, who, from: m, to });
+      }
+      out.push(...times);
+    }
+  }
+  return out;
+}
+
+it('knows who is away on which day, and when', () => {
+  const roll = dice(23);
+  for (let i = 0; i < 400; i++) {
+    const week = [0, 1, 2, 3, 4, 5, 6].filter(() => roll(4) > 0);
+    const holidays = [...new Set(Array.from({ length: roll(5) }, () => date(START + roll(20))))].sort();
+    const rows = Array.from({ length: roll(9) }, (): Away => {
+      const who = roll(4);
+      if (roll(4)) return { who, span: span(roll, 14) };
+      // a team room keeps two moments, so its leave begins and ends by the clock
+      const from = START + roll(14);
+      return { who, span: { from: date(from), to: date(from + roll(3)), start: roll(48) * 30, end: roll(49) * 30 } };
+    });
+    const [first, days] = [START + roll(10), 1 + roll(10)];
+    expect(
+      leaveAway(rows, date(first), days, workDays(week, holidays)),
+      JSON.stringify({ rows, week, holidays }),
+    ).toEqual(awayByHand(rows, first, days, week, holidays));
+  }
+  const usual = workDays(undefined, []);
+  // two hours before lunch and the afternoon are not one time, a morning and the afternoon are the whole day
+  const monday = '2027-01-04';
+  const day = { from: monday, to: monday };
+  const one = (...spans: LvSpan[]) =>
+    leaveAway(
+      spans.map((s) => ({ who: 0, span: s })),
+      monday,
+      1,
+      usual,
+    ).map((t) => [t.from, t.to]);
+  expect(one({ ...day, part: 'hours', t1: '10:00', t2: '11:00' }, { ...day, part: 'pm' })).toEqual([
+    [600, 660],
+    [780, 1440],
+  ]);
+  expect(one({ ...day, part: 'am' }, { ...day, part: 'pm' })).toEqual([[0, 1440]]);
+  expect(leaveAway([], monday, 1, usual)).toEqual([]);
+  expect(() => leaveAway([{ who: 0, span: { ...day, part: 'full' } }], monday, 32, usual)).toThrow(RangeError);
+});
+
+it('asks more than once for a house with more leave than fits', () => {
+  const roll = dice(5);
+  const week = [1, 2, 3, 4, 5];
+  const rows = Array.from({ length: 900 }, (): Away => ({ who: roll(300), span: span(roll, 30) }));
+  const asked = leaveAway(rows, date(START), 31, workDays(week, []));
+  expect(asked).toEqual(awayByHand(rows, START, 31, week, []));
+  expect(asked.length).toBeGreaterThan(1500);
 });
 
 it('goes only where a request can go', () => {

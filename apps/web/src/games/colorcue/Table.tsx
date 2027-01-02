@@ -706,7 +706,7 @@ export function ColorCueTable(props: GameTableProps) {
           aria-expanded={help}
           onClick={() => setHelp(!help)}
         >
-          <Icon name="help" />
+          <Icon name="eye" />
         </button>
       </TableHeader>
       <div class="cue-stage">

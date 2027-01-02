@@ -1,4 +1,4 @@
-import { code, freshDeck, type Result, seededRng, verifyDeal } from '@tangwong/game-sdk';
+import { code, freshDeck, parseCode, type Result, seededRng, verifyDeal } from '@tangwong/game-sdk';
 import { describe, expect, it } from 'vitest';
 import {
   applyPok,
@@ -109,6 +109,71 @@ describe('ป๊อกเด้ง round flow', () => {
     expect(byId.a).toBe(-10);
     expect(totalChips(s)).toBe(before);
     expect(s.seats.every((x) => !x || x.chips >= 0)).toBe(true);
+  });
+
+  /** A dealt round with chosen hands, waiting for the dealer to stand. Seat 0 deals. */
+  function showdown(seats: { chips: number; bet?: number; bot?: 'easy'; hand: [string, string] }[]): PokState {
+    let s = createTable(RULES);
+    seats.forEach((x, seat) => {
+      s = act(s, {
+        t: 'sit',
+        seat,
+        id: `p${seat}`,
+        name: `p${seat}`,
+        chips: x.chips,
+        ...(x.bot ? { bot: x.bot } : {}),
+      });
+    });
+    seats.forEach((x, i) => {
+      Object.assign(s.seats[i]!, { bet: x.bet ?? 0, inRound: true, hand: x.hand.map(parseCode) });
+    });
+    Object.assign(s, { phase: 'dealer', round: 1, dealer: 0, turn: 0 });
+    return act(s, { t: 'stand', id: 'p0' });
+  }
+  const deltas = (s: PokState) => Object.fromEntries(s.results.map((r) => [r.id, r.delta]));
+  // 7 points, 5 points and 9 points, none with a deng
+  const seven: [string, string] = ['5S', '2H'];
+  const five: [string, string] = ['2C', '3D'];
+  const nine: [string, string] = ['4S', '5H'];
+
+  it('lets a short-stacked dealer take no more from bots than it had at risk', () => {
+    const bot = { chips: 1000, bet: 200, bot: 'easy' as const, hand: five };
+    const s = showdown([{ chips: 10, hand: seven }, bot, bot, bot, bot, bot]);
+    expect(deltas(s)).toEqual({ p0: 10, p1: -10, p2: 0, p3: 0, p4: 0, p5: 0 });
+    expect(s.seats[0]!.chips).toBe(20);
+    expect(totalChips(s)).toBe(10 + 5 * 1000);
+  });
+
+  it('counts what the dealer pays back to bots before capping what it takes from them', () => {
+    const lose = { chips: 1000, bet: 50, bot: 'easy' as const, hand: five };
+    const win = { chips: 1000, bet: 50, bot: 'easy' as const, hand: nine };
+    const s = showdown([{ chips: 60, hand: seven }, win, lose, lose, lose]);
+    // pays 50, then may take 60 + 50 back: 60 up from where the round started
+    expect(deltas(s)).toEqual({ p0: 60, p1: 50, p2: -50, p3: -50, p4: -10 });
+  });
+
+  it('pays a short player no more than their stack against a bot dealer', () => {
+    const deng: [string, string] = ['4S', '5S'];
+    const s = showdown([
+      { chips: 5000, bot: 'easy', hand: seven },
+      { chips: 100, bet: 100, hand: deng },
+    ]);
+    expect(deltas(s)).toEqual({ p1: 100, p0: -100 });
+  });
+
+  it('leaves people against people as it was', () => {
+    const deng: [string, string] = ['4S', '5S'];
+    const s = showdown([
+      { chips: 5000, hand: seven },
+      { chips: 100, bet: 100, hand: deng },
+    ]);
+    expect(deltas(s)).toEqual({ p1: 200, p0: -200 });
+    const dealer = showdown([
+      { chips: 10, hand: seven },
+      { chips: 1000, bet: 200, hand: five },
+      { chips: 1000, bet: 200, hand: five },
+    ]);
+    expect(deltas(dealer)).toEqual({ p0: 400, p1: -200, p2: -200 });
   });
 
   it('times out the cut as a knock and idle turns as stand', () => {
@@ -389,6 +454,18 @@ describe('house rules set by the owner', () => {
     expect(t.order.length + t.seats.filter((x) => x?.done).length).toBeGreaterThan(0);
   });
 
+  it('seats ten, and deals every one of them a hand', () => {
+    let s = createTable(parseRules({ maxSeats: 10 }));
+    for (let seat = 0; seat < 10; seat++) s = act(s, { t: 'sit', seat, id: `p${seat}`, name: `p${seat}`, chips: 1000 });
+    for (let seat = 1; seat < 10; seat++) s = act(s, { t: 'bet', id: `p${seat}`, amount: 10 });
+    expect(applyPok(s, { t: 'sit', seat: 10, id: 'z', name: 'z', chips: 1000 }, ctx())).toMatchObject({
+      code: 'bad_seat',
+    });
+    let t = act(s, { t: 'start', id: 'p1' });
+    t = act(t, { t: 'cut', id: t.seats[t.cutter!]!.id, at: 0 });
+    expect(t.seats.map((x) => x?.hand.length)).toEqual(Array(10).fill(2));
+  });
+
   it('only shrinks the table at the end of a round, with the round results following the players', () => {
     let s = createTable(RULES);
     s = act(s, { t: 'sit', seat: 0, id: 'dealer', name: 'd', chips: 5000 });
@@ -419,5 +496,29 @@ describe('house rules set by the owner', () => {
   it('a table saved before pending rules existed loads with none', () => {
     const { next: _gone, ...old } = createTable(RULES);
     expect(restoreTable(old as PokState).next).toBeNull();
+  });
+});
+
+describe('a table saved when six seats were the start', () => {
+  const six = () => {
+    const s = createTable(parseRules({ maxSeats: 6 }));
+    delete s.tenSeats;
+    return s;
+  };
+  it('opens to ten, once, and keeps everybody where they sat', () => {
+    const old = six();
+    old.seats[5] = { id: 'x' } as never;
+    const now = restoreTable(old);
+    expect(now.rules.maxSeats).toBe(10);
+    expect(now.seats).toHaveLength(10);
+    expect(now.seats[5]).toEqual({ id: 'x' });
+    const back = restoreTable({ ...now, rules: parseRules({ maxSeats: 6 }), seats: now.seats.slice(0, 6) });
+    expect(back.rules.maxSeats).toBe(6);
+    expect(back.seats).toHaveLength(6);
+  });
+  it('leaves another number of seats alone', () => {
+    const four = createTable(parseRules({ maxSeats: 4 }));
+    delete four.tenSeats;
+    expect(restoreTable(four).seats).toHaveLength(4);
   });
 });
