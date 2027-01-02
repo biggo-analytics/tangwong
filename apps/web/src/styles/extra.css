@@ -6648,6 +6648,17 @@ fieldset.prefab-list {
   flex: 1;
   border-top: 1px solid var(--line);
 }
+/* Keep the room name beside the help and chat controls on small phones. */
+@container chat (max-width: 400px) {
+  .chat .chat-options > header {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .chat .ctitle > .chash,
+  .chat .ctitle > .cav {
+    display: none;
+  }
+}
 /* The chat's height also changes with the visual viewport when a phone keyboard opens. */
 @container chat (max-height: 420px) {
   .chat header {

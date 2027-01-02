@@ -45,6 +45,14 @@ test('phone chat keeps the room, menus and thread usable through rotation and ke
   const send = chat.getByRole('button', { name: 'ส่ง', exact: true });
   await usableList(messages);
   await p.setViewportSize(portrait);
+  const title = chat.locator('.chat-options .ctitle h3');
+  await expect(title).toHaveText('ห้องรวม');
+  await expect
+    .poll(() => title.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth), {
+      message: 'Room title fits beside help',
+    })
+    .toBe(true);
+  await expect(chat.getByRole('button', { name: 'คู่มือเรื่องนี้' })).toBeInViewport({ ratio: 0.99 });
   await compose.fill('ก่อนหมุนจอ\n'.repeat(8));
   await send.click();
   await compose.fill('ลองหมุนจอ');
