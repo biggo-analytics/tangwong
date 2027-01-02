@@ -35,7 +35,8 @@ test('an owner can preview then share a theme, retaining each member’s own day
   await b.keyboard.press('Escape');
   await a.getByRole('button', { name: 'สมาชิก' }).click();
   await a.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
-  const save = a.getByRole('button', { name: 'ใช้ธีมนี้กับทั้งบ้าน' });
+  await a.getByRole('button', { name: /^ธีมบ้าน/ }).click();
+  const save = a.getByRole('button', { name: /^ใช้ธีม.*(กับทั้งบ้าน|อยู่)$/ });
   await expect(save).toBeDisabled();
   await a.getByRole('radio', { name: 'ริมทะเล' }).check();
   await expect(save).toBeEnabled();
@@ -75,10 +76,11 @@ test('the owner can choose a theme on a phone without widening the settings shee
   await p.locator('.side-nav').getByRole('button', { name: 'สมาชิก' }).tap();
   await p.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).tap();
   const dialog = p.getByRole('dialog', { name: 'สมาชิกในบ้าน' });
+  await dialog.getByRole('button', { name: /^ธีมบ้าน/ }).tap();
   await expect(dialog.getByRole('radio')).toHaveCount(4);
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await dialog.getByRole('radio', { name: 'สวนดอกไม้' }).tap();
-  await dialog.getByRole('button', { name: 'ใช้ธีมนี้กับทั้งบ้าน' }).tap();
+  await dialog.getByRole('button', { name: 'ใช้ธีมสวนดอกไม้กับทั้งบ้าน' }).tap();
   await expect(p.locator('#app')).toHaveAttribute('data-house-theme', 'blossom');
   await expect(dialog.getByRole('radio', { name: 'สวนดอกไม้' })).toBeChecked();
   expect(errors).toEqual([]);

@@ -186,16 +186,20 @@ When the house gets a new owner, every co-owner loses the appointment.
 - **What it does:** Theme, play fights, AI reading, GitHub, security history and deleting the house
 - **Who can use it:** Owner and co-owners, some parts owner only · every plan
 
-**สมาชิก → ตั้งค่าบ้าน** (members, house settings) is open to the owner and to co-owners.
+**สมาชิก → ตั้งค่าบ้าน** (members, house settings) is open to the owner and to co-owners. Each subject has its own card,
+and a row with a down arrow opens in place. The owner sees, in order, the theme, GitHub, the AI assistants, play
+fighting, handing the house over, the security history and deleting the house. A co-owner sees the theme, the AI
+assistants and play fighting. To change the theme, choose one and press **ใช้ธีม…กับทั้งบ้าน** (use it for the whole
+house).
 
 | Part                                               | What it does                                                                                                                                                                     | At first                   |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | **ธีมบ้าน** (theme)                                  | One of four looks for the whole house. See [Theme, day and night, and weather](house.en.md#theme-day-and-night-and-weather)                                                      | **ดั้งเดิม** (original)       |
 | **ให้ตีกันเล่นในบ้านนี้** (play fighting)                 | Lets friends hit each other for fun. Each person still turns it on for themselves. Two more switches allow it in **ห้องประชุม** (meeting rooms) and **ห้องทำงาน** (work rooms)      | On, but off in those rooms |
-| **อนุญาตให้ AI อ่าน** (let AI read)                   | Members may let their own AI assistant read this house. See [the apps guide](apps.en.md)                                                                                         | Off                        |
+| **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read)                | Members may let their own AI assistant read this house. See [the apps guide](apps.en.md)                                                                                         | Off                        |
 | **GitHub** (owner only)                            | The repositories that chat rooms may show. See [Connections](#connections)                                                                                                       | None                       |
 | **ประวัติความปลอดภัย** (security history, owner only) | Who changed roles, removed people, renamed the house, appointed co-owners or handed the house over: the newest 100 entries of the last 30 days. Press **รีเฟรช** to load it again | Always kept                |
-| **ลบบ้านนี้ถาวร** (delete this house, owner only)     | See [Delete the house](#delete-the-house)                                                                                                                                        |                            |
+| **ลบบ้านถาวร** (delete this house, owner only)      | See [Delete the house](#delete-the-house)                                                                                                                                        |                            |
 
 Festivals are in **อื่น ๆ → เพิ่มเติม → เทศกาลของบ้าน** (more, festivals of the house). They are off until the owner or
 a co-owner chooses them. See [Festivals](../festivals.en.md).
@@ -433,7 +437,7 @@ Some services work only after the operator of the site has set them up. Until th
 | GitHub and Trello in the team space | The whole team of a meeting room reads pull requests, issues and cards. Read only                                       | An admin of that room, in **เล่น → กิจกรรม → ออฟฟิศ → พื้นที่ทีม → ตั้งค่าห้อง** (activities, office, team space, room settings). See [Team integrations](../team-integrations.en.md) | Yes                |
 | Summary of a standup in Slack       | A person checks the summary, then sends it to the channel. See [Meetings](meetings.en.md#check-the-summary-and-send-it) | Nobody in the house: the operator chooses the house, the room and the channel                                                                                             | Yes                |
 | Boards from Trello                  | Copies a board from a file. See [Task boards](task-boards.en.md#bring-a-board-in-and-take-it-out)                       | Anybody who makes a board                                                                                                                                                 | No                 |
-| AI assistants                       | Members read the house through their own assistant                                                                      | The owner or a co-owner allows it with **อนุญาตให้ AI อ่าน**. Then each member connects for themselves. See [the apps guide](apps.en.md)                                     | No                 |
+| AI assistants                       | Members read the house through their own assistant                                                                      | The owner or a co-owner allows it with **ให้ AI อ่านข้อมูลบ้านนี้**. Then each member connects for themselves. See [the apps guide](apps.en.md)                                  | No                 |
 
 To link a LINE group:
 
@@ -506,12 +510,12 @@ Going back to the home page is not leaving. You stay a member.
 
 ### Delete the house
 
-- **Open from:** **สมาชิก → ตั้งค่าบ้าน → ลบบ้านนี้ถาวร** (delete this house for good)
+- **Open from:** **สมาชิก → ตั้งค่าบ้าน → ลบบ้านถาวร** (delete this house for good)
 - **What it does:** Delete the house and its data
 - **Who can use it:** House owner only
 - **Limits:** Cannot be undone
 
-Only the owner can do this, in **สมาชิก → ตั้งค่าบ้าน → ลบบ้านนี้ถาวร**. Type the name of the house exactly and press
+Only the owner can do this. Open **สมาชิก → ตั้งค่าบ้าน** and expand **ลบบ้านถาวร** at the bottom. Type the name of the house exactly and press
 **ลบบ้านถาวร** (delete for good). Everybody is out at once. Members, chat, private messages, boards, plans, tables,
 chips and files are deleted, and nobody can bring them back. A house is never deleted because nobody uses it.
 

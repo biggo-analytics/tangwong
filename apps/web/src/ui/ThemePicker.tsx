@@ -5,6 +5,8 @@ import { FINISHES } from '../art/themes';
 import { api, errorText } from '../lib/api';
 import { toast } from '../lib/store';
 import { loadRooms } from '../world/layout';
+import { Icon } from './common';
+import { ExpandRow, SettingsGroup } from './HouseRows';
 
 /** An independent cutaway using the same grass and tiles as the map. Browsing never repaints the live house. */
 function Sample({ theme }: { theme: HouseTheme }) {
@@ -59,31 +61,48 @@ export function ThemePicker({ current, houseId, online }: { current: HouseTheme;
     }
   };
   return (
-    <fieldset class="theme-picker" disabled={busy}>
-      <legend>ธีมบ้าน</legend>
-      <p>เปลี่ยนพื้นและผนังใต้ถุน สนามหญ้า และสีเมนูทั้งบ้าน ห้องที่สร้างไว้และโหมดกลางวันกลางคืนของแต่ละคนยังเหมือนเดิม</p>
-      <div class="theme-grid">
-        {HOUSE_THEMES.map((id) => (
-          <label class={draft === id ? 'chosen' : ''} key={id}>
-            <Sample theme={id} />
-            <span>
-              <input type="radio" name="house-theme" value={id} checked={draft === id} onChange={() => pick(id)} />
-              {FINISHES[id].name}
-            </span>
-          </label>
-        ))}
-      </div>
-      <div class="theme-apply">
-        <span aria-live="polite">{online ? `ใช้อยู่ · ${FINISHES[current].name}` : 'รอเชื่อมต่อบ้านอีกครั้ง'}</span>
-        <button
-          type="button"
-          class="btn primary"
-          disabled={busy || !online || current === draft}
-          onClick={() => void apply()}
-        >
-          {busy ? 'กำลังบันทึก…' : 'ใช้ธีมนี้กับทั้งบ้าน'}
-        </button>
-      </div>
-    </fieldset>
+    <SettingsGroup title="หน้าตาบ้าน">
+      <ExpandRow
+        icon="dc-art"
+        label={
+          <>
+            <small>ธีมบ้าน</small>
+            <b>{FINISHES[current].name}</b>
+          </>
+        }
+        // a choice nobody applied is forgotten
+        onOpen={() => pick(current)}
+      >
+        <fieldset class="theme-picker" disabled={busy} aria-label="ธีมบ้าน">
+          <div class="theme-grid">
+            {HOUSE_THEMES.map((id) => (
+              <label class={draft === id ? 'chosen' : ''} key={id}>
+                <Sample theme={id} />
+                <span>
+                  {FINISHES[id].name}
+                  {draft === id && <Icon name="check" />}
+                </span>
+                <input type="radio" name="house-theme" value={id} checked={draft === id} onChange={() => pick(id)} />
+              </label>
+            ))}
+          </div>
+          <p>เปลี่ยนพื้น ผนังใต้ถุน สนามหญ้า และสีเมนูของทุกคน ห้องที่สร้างไว้และโหมดกลางวันกลางคืนไม่เปลี่ยน</p>
+          <button
+            type="button"
+            class="btn primary theme-apply"
+            disabled={busy || !online || current === draft}
+            onClick={() => void apply()}
+          >
+            {busy
+              ? 'กำลังบันทึก…'
+              : !online
+                ? 'รอเชื่อมต่อบ้านอีกครั้ง'
+                : draft === current
+                  ? 'ใช้ธีมนี้อยู่'
+                  : `ใช้ธีม${FINISHES[draft].name}กับทั้งบ้าน`}
+          </button>
+        </fieldset>
+      </ExpandRow>
+    </SettingsGroup>
   );
 }

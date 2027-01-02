@@ -43,9 +43,10 @@ test('only the primary owner can appoint and revoke a co-owner while both are in
   await expect(member.getByRole('button', { name: /ให้เป็นเจ้าของ|ตั้งเจ้าของร่วม|ถอดเจ้าของร่วม/ })).toHaveCount(0);
   await expect(member.getByRole('tab', { name: 'บทบาท' })).toHaveCount(0);
   await member.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
-  await expect(member.getByRole('button', { name: 'ลบบ้านถาวร' })).toHaveCount(0);
+  await member.getByRole('button', { name: /^ธีมบ้าน/ }).click();
+  await expect(member.getByRole('button', { name: /ลบบ้านถาวร/ })).toHaveCount(0);
   await member.getByRole('radio', { name: 'ริมทะเล' }).check();
-  await member.getByRole('button', { name: 'ใช้ธีมนี้กับทั้งบ้าน' }).click();
+  await member.getByRole('button', { name: 'ใช้ธีมริมทะเลกับทั้งบ้าน' }).click();
   await expect(a.locator('#app')).toHaveAttribute('data-house-theme', 'coast');
   await b.reload();
   await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();

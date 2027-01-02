@@ -216,6 +216,7 @@ limit was raised before.
 | Leave requests                                                                             | `LeaveForms`                                                      | 24 KiB                                    |
 | Calendar: the page                                                                         | `Calendar`                                                        | 20 KiB                                    |
 | Calendar: its forms                                                                        | `CalendarForm`                                                    | 9 KiB                                     |
+| House settings                                                                             | `HouseSettings`                                                   | 6 KiB                                     |
 | Signs of holidays and leave                                                                | `OffDays`                                                         | 2 KiB                                     |
 | Moving things by hand and asking for days, shared by the views of a board and the calendar | `drag`                                                            | 3 KiB                                     |
 | Festivals                                                                                  | `FestivalPanel`, `FestivalLayer`, `festival-state`                | 22 KiB                                    |

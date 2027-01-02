@@ -146,6 +146,48 @@ it('keeps a failed appointment unconfirmed and editable', async () => {
   await click('ยกเลิก');
   expect(review()).toBeUndefined();
 });
+const headings = () => [...root.querySelectorAll('.hs-group h4')].map((h) => h.textContent);
+const opener = (text: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>('.hs-row')].find((b) => b.textContent?.includes(text))!;
+
+it('orders the owner settings and deletes only after the exact house name', async () => {
+  mount();
+  await click('ตั้งค่าบ้าน');
+  await vi.waitFor(() => expect(root.querySelector('[aria-label="ให้ AI อ่านข้อมูลบ้านนี้"]')).not.toBeNull());
+  expect(headings()).toEqual(['หน้าตาบ้าน', 'ผู้ช่วย AI', 'การต่อสู้', 'เจ้าของบ้าน', 'ลบบ้าน']);
+  expect(root.querySelector('.hs-del')).toBeNull();
+  await act(() => opener('ลบบ้านถาวร').click());
+  const submit = root.querySelector<HTMLButtonElement>('.hs-del button')!;
+  const name = root.querySelector<HTMLInputElement>('.hs-del input')!;
+  const type = (value: string) =>
+    act(() => {
+      name.value = value;
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  expect(submit.disabled).toBe(true);
+  await type('บ้านทด');
+  expect(submit.disabled).toBe(true);
+  await type('บ้านทดสอบ');
+  expect(submit.disabled).toBe(false);
+  expect(request).not.toHaveBeenCalled();
+  await act(() => opener('โอนบ้านให้คนอื่น').click());
+  expect(root.querySelector('.mrow')).not.toBeNull();
+});
+it('turns AI reading on from its switch and loads the use of assistants when opened', async () => {
+  mount();
+  await click('ตั้งค่าบ้าน');
+  const toggle = () => root.querySelector<HTMLButtonElement>('[aria-label="ให้ AI อ่านข้อมูลบ้านนี้"]')!;
+  await vi.waitFor(() => expect(toggle()).not.toBeNull());
+  expect(toggle().getAttribute('aria-checked')).toBe('false');
+  await act(() => toggle().click());
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/houses/house/ai-read',
+    expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ on: true }) }),
+  );
+  request.mockResolvedValueOnce(Response.json({ rows: [] }));
+  await act(() => opener('ดูว่าใครใช้ผู้ช่วยตัวไหน').click());
+  await vi.waitFor(() => expect(root.textContent).toContain('ยังไม่มีการใช้งาน'));
+});
 it('shows co-owners only theme settings and drops the tab immediately when rights are revoked', async () => {
   mount('second');
   expect(button('บทบาท')).toBeUndefined();
@@ -154,8 +196,13 @@ it('shows co-owners only theme settings and drops the tab immediately when right
   expect(button('ตั้งเจ้าของร่วม')).toBeUndefined();
   expect(button('ให้เป็นเจ้าของ')).toBeUndefined();
   await click('ตั้งค่าบ้าน');
+  const theme = () => root.querySelector<HTMLButtonElement>('.hs-row[aria-expanded]');
+  await vi.waitFor(() => expect(theme()).not.toBeNull());
+  await act(() => theme()!.click());
   expect(root.querySelectorAll('input[name="house-theme"]')).toHaveLength(4);
-  expect(button('ลบบ้านถาวร')).toBeUndefined();
+  await vi.waitFor(() => expect(root.querySelector('[aria-label="ให้ AI อ่านข้อมูลบ้านนี้"]')).not.toBeNull());
+  expect(headings()).toEqual(['หน้าตาบ้าน', 'ผู้ช่วย AI', 'การต่อสู้']);
+  expect(root.textContent).not.toContain('ลบบ้านถาวร');
   expect(root.textContent).not.toContain('ประวัติความปลอดภัย');
   act(() => {
     house.memberRoles.value = { second: ['custom'] };
