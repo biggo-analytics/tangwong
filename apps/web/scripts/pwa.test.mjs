@@ -110,6 +110,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     // the calendar (ADR 0057): its page with four views, and its forms with the search for a time
     Calendar: 20,
     CalendarForm: 9,
+    HouseSettings: 8,
     NewLook: 2,
     EraseAll: 2,
     Visit: 5,

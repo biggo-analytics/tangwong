@@ -196,7 +196,9 @@ it('shows co-owners only theme settings and drops the tab immediately when right
   expect(button('ตั้งเจ้าของร่วม')).toBeUndefined();
   expect(button('ให้เป็นเจ้าของ')).toBeUndefined();
   await click('ตั้งค่าบ้าน');
-  await act(() => root.querySelector<HTMLButtonElement>('.hs-row[aria-expanded]')!.click());
+  const theme = () => root.querySelector<HTMLButtonElement>('.hs-row[aria-expanded]');
+  await vi.waitFor(() => expect(theme()).not.toBeNull());
+  await act(() => theme()!.click());
   expect(root.querySelectorAll('input[name="house-theme"]')).toHaveLength(4);
   await vi.waitFor(() => expect(root.querySelector('[aria-label="ให้ AI อ่านข้อมูลบ้านนี้"]')).not.toBeNull());
   expect(headings()).toEqual(['หน้าตาบ้าน', 'ผู้ช่วย AI', 'การต่อสู้']);
