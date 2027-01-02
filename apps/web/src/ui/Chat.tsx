@@ -23,7 +23,7 @@ import { plain, setMentionNames, setMentionRoles } from '../lib/markdown';
 import { chatRoom, me, toast } from '../lib/store';
 import '../styles/votes.css';
 import { dayKey } from '../lib/day-label';
-import { blockFrom, joinsBlock } from '../lib/gh-block';
+import { blockFrom, inOrder, joinsBlock } from '../lib/gh-block';
 import { clock, storeGet, storeSet } from '../lib/util';
 import { imagesOf } from '../lib/viewer';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
@@ -588,6 +588,8 @@ export function ChatPanel({
             : house.chat.value.filter((m) => m.scope !== 'near')
         : [];
   const nearView = sel?.k === 'room' && !sel.id && scope === 'near';
+  /** The lines as drawn: an old updated GitHub card does not claim a later day than what follows it. */
+  const shown = inOrder(lines as ChatMsg[]);
   const reach = house.nearTo.value;
   useEffect(() => {
     house.nearAim.value = nearView;
@@ -1852,14 +1854,14 @@ export function ChatPanel({
                         : 'ยังไม่มีข้อความ ทักทายเพื่อนในบ้านได้เลย'}
                 </li>
               )}
-              {lines.map((m, idx) => {
+              {shown.map((m, idx) => {
                 const divider =
-                  dividerId > 0 && m.id >= dividerId && (idx === 0 || (lines[idx - 1]?.id ?? 0) < dividerId);
-                const newDay = idx === 0 || dayKey(lines[idx - 1]?.at ?? 0) !== dayKey(m.at);
+                  dividerId > 0 && m.id >= dividerId && (idx === 0 || (shown[idx - 1]?.id ?? 0) < dividerId);
+                const newDay = idx === 0 || dayKey(shown[idx - 1]?.at ?? 0) !== dayKey(m.at);
                 const news = (x: Line) => (x as ChatMsg).gh;
                 // GitHub news in a row from one repository is one block; it is drawn at its first card
-                if (joinsBlock(lines as ChatMsg[], idx, dividerId)) return null;
-                const block = news(m) ? blockFrom(lines as ChatMsg[], idx, dividerId) : [m];
+                if (joinsBlock(shown, idx, dividerId)) return null;
+                const block = news(m) ? blockFrom(shown, idx, dividerId) : [m];
                 return (
                   <Fragment key={m.id}>
                     {newDay && <DayLine at={m.at} />}
