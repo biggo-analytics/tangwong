@@ -9,20 +9,27 @@ async function openGame(p: Page) {
   await gallery.locator('article[data-game="drawguess"]').getByRole('button', { name: 'เล่นวาดทายคำ' }).click();
   const game = p.getByRole('dialog', { name: 'วาดทายคำ', exact: true });
   await expect(game).toBeVisible();
+  // Joining the circle follows opening the dialog and is acknowledged over the socket.
+  await expect(game.getByRole('button', { name: 'ออกจากวง' })).toBeVisible();
   return game;
 }
 
-const inked = (cv: Locator) =>
+// Check the actual pixels. An opaque point identifies the selected colour, while
+// even a faint trace of alpha means the board has not been fully erased.
+const ink = (cv: Locator) =>
   cv.evaluate((el: HTMLCanvasElement) => {
     const d = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data;
-    let n = 0;
-    for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) n++;
-    return n;
+    let mark = false;
+    for (let i = 3; i < d.length; i += 4) {
+      if (d[i] === 255) return Array.from(d.slice(i - 3, i));
+      if (d[i]! > 0) mark = true;
+    }
+    return mark ? 'partial' : null;
   });
 
 async function scribble(p: Page, cv: Locator, y: number) {
+  await cv.hover({ position: { x: 30, y } });
   const box = (await cv.boundingBox())!;
-  await p.mouse.move(box.x + 30, box.y + y);
   await p.mouse.down();
   for (let i = 1; i <= 10; i++) await p.mouse.move(box.x + 30 + i * 16, box.y + y + i * 3);
   await p.mouse.up();
@@ -34,35 +41,45 @@ test('after the eraser or "ลบทั้งหมด" the pen draws again at o
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านวาดปากกา');
   const ga = await openGame(a);
-  await openGame(b);
+  const gb = await openGame(b);
+  await expect(ga.locator('.dgscore')).toContainText('แพรว');
   await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
   await expect(ga.locator('.dgword')).toBeVisible();
+  await expect(gb.getByLabel('คำที่ทาย')).toBeEnabled();
   // a palette of 24 and four sizes, all real buttons
   await expect(ga.getByRole('button', { name: /^สีที่ \d+$/ })).toHaveCount(24);
   await expect(ga.getByRole('button', { name: /^เส้นขนาด \d$/ })).toHaveCount(4);
   const mine = ga.locator('canvas');
-  const theirs = b.getByRole('dialog', { name: 'วาดทายคำ', exact: true }).locator('canvas');
-  await ga.getByRole('button', { name: 'สีที่ 20', exact: true }).click();
+  const theirs = gb.locator('canvas');
+  const both = async (rgb: number[] | null) => {
+    await expect.poll(() => ink(mine), { message: 'drawer canvas' }).toEqual(rgb);
+    await expect.poll(() => ink(theirs), { message: 'guesser canvas' }).toEqual(rgb);
+  };
+  const select = async (name: string) => {
+    const button = ga.getByRole('button', { name, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+  };
+  const mint = [127, 214, 194];
+  await select('สีที่ 20');
   await scribble(a, mine, 40);
-  await expect.poll(() => inked(theirs)).toBeGreaterThan(0);
+  await both(mint);
 
-  // the eraser on, then "ลบทั้งหมด": the pen is back in the hand, so the next line shows
-  await ga.getByRole('button', { name: 'ยางลบ' }).click();
-  await expect(ga.getByRole('button', { name: 'ยางลบ' })).toHaveAttribute('aria-pressed', 'true');
+  // Clearing while erasing puts the pen back in the hand.
+  await select('ยางลบ');
   await ga.getByRole('button', { name: 'ลบทั้งหมด' }).click();
   await expect(ga.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => inked(theirs)).toBe(0);
+  await both(null);
   await scribble(a, mine, 60);
-  await expect.poll(() => inked(mine)).toBeGreaterThan(0);
-  await expect.poll(() => inked(theirs)).toBeGreaterThan(0);
+  await both(mint);
 
-  // using the eraser, then choosing a colour: drawing works without pressing anything twice
-  await ga.getByRole('button', { name: 'ยางลบ' }).click();
+  // Choosing another colour while erasing must draw on the very next drag.
+  await select('ยางลบ');
   await scribble(a, mine, 60);
-  await expect.poll(() => inked(theirs)).toBe(0);
-  await ga.getByRole('button', { name: 'สีที่ 2', exact: true }).click();
+  await both(null);
+  await select('สีที่ 2');
   await scribble(a, mine, 90);
-  await expect.poll(() => inked(theirs)).toBeGreaterThan(0);
+  await both([229, 72, 77]);
   expect(errors).toEqual([]);
 });
 

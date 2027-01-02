@@ -1,6 +1,6 @@
 import type { Member, Stroke } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { BASIC_COLORS, ERASER_WIDTH, PALETTE, type Pen } from '../lib/draw-pen';
 import type { HouseSession } from '../lib/house';
 import { Notes } from './BoardCards';
@@ -46,18 +46,25 @@ export function useSketch(
     pen: Pen;
   },
 ) {
-  const { color, width, erase } = o.pen;
-  useEffect(() => {
+  // Bind before the first paint of a turn. Replacing the listeners on a colour change
+  // can lose the pointerdown of a stroke that is still in progress.
+  const selected = useRef(o.pen);
+  useLayoutEffect(() => {
+    selected.current = o.pen;
+  }, [o.pen]);
+  useLayoutEffect(() => {
     const cv = ref.current!;
     const g = cv.getContext('2d')!;
+    let cur: number[] | null = null;
+    let pen = selected.current;
     const redraw = () => {
+      cur = null;
       g.clearRect(0, 0, cv.width, cv.height);
       for (const s of o.strokes()) drawStroke(g, s);
     };
     redraw();
     const unlisten = o.listen((s) => (s ? drawStroke(g, s) : redraw()));
     if (!o.enabled) return unlisten;
-    let cur: number[] | null = null;
     const pt = (e: PointerEvent) => {
       const r = cv.getBoundingClientRect();
       return [
@@ -67,6 +74,7 @@ export function useSketch(
     };
     const flush = (final: boolean) => {
       if (!cur || cur.length < 2) return;
+      const { color, width, erase } = pen;
       const s: Stroke = { c: color, w: erase ? ERASER_WIDTH : width, e: erase, p: cur.slice(0, 400) };
       o.send(s);
       // continue a long line as a new stroke that starts where this one ended
@@ -78,6 +86,8 @@ export function useSketch(
       } catch {
         // synthetic pointers cannot be captured
       }
+      // All segments of a drag share the tool selected at pointerdown.
+      pen = selected.current;
       cur = [...pt(e)];
     };
     const move = (e: PointerEvent) => {
@@ -87,6 +97,7 @@ export function useSketch(
       const ly = cur[cur.length - 1]!;
       if (Math.abs(x - lx) + Math.abs(y - ly) < 3) return;
       cur.push(x, y);
+      const { color, width, erase } = pen;
       drawStroke(g, { c: color, w: erase ? ERASER_WIDTH : width, e: erase, p: [lx, ly, x, y] });
       if (cur.length >= 300) flush(false);
     };
@@ -104,7 +115,7 @@ export function useSketch(
       cv.removeEventListener('pointercancel', up);
       cv.removeEventListener('lostpointercapture', up);
     };
-  }, [color, width, erase, o.enabled]);
+  }, [o.enabled]);
 }
 
 export function PenTools({
