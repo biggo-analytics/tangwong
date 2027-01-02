@@ -1,4 +1,4 @@
-name: Rehearse manual integration and verify the combined web build
+name: Check the lazy settings and security log before publishing
 on:
   push:
     branches: [chore/verify-draw-a4b9ca8]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 jobs:
-  manual:
+  prepare:
     if: github.repository == 'biggo-analytics/tangwong' && github.actor == 'chaiyaphum'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -15,145 +15,50 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: a4b9ca884d15a3dee36d0761e6631116c2328c7e
-      - name: Merge the current guides, menus and release notes
+          ref: 470f02ef80bf936f4f2b4c3a25668970ae221414
+      - uses: ./.github/actions/setup
+      - name: Wait for the settings tab in the owner tests and check the measured limit
         shell: bash
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git switch --detach a4b9ca884d15a3dee36d0761e6631116c2328c7e
-          git merge --no-ff c787ec34caa71a674efc53ed4bfcc2a45d0b9103 -m 'Test current game tables'
-          git merge --no-ff 470f02ef80bf936f4f2b4c3a25668970ae221414 -m 'Test current settings'
-          git merge --no-ff 56f0e62ced78607b334426197751774cfe8b9326 -m 'Test drawing tools'
-          combined=$(git rev-parse HEAD)
-          export combined
-          test "$(git rev-parse origin/feat/in-app-manual)" = 5fe639fa64a8666073aa164299090e27b581d61f
-          git switch --detach 5fe639fa64a8666073aa164299090e27b581d61f
-          git merge --no-ff --no-commit -X theirs "$combined"
-          git restore --source="$combined" --staged --worktree -- docs/guide docs/README.md
-          git diff 026d1e3 5fe639fa64a8666073aa164299090e27b581d61f -- docs/guide/README.md docs/guide/README.en.md | git apply --index
           python3 - <<'PY'
-          import json, subprocess, os
           from pathlib import Path
-          def version(ref,p):
-              return subprocess.check_output(['git','show',f'{ref}:{p}'],text=True)
-          def change(old, new):
-              global s
-              assert s.count(old)==1,(p,old,s.count(old))
-              s=s.replace(old,new)
-          def save():
-              Path(p).write_text(s)
-          def part(src,start,stop):
-              i=src.index(start)
-              return src[i:src.index(stop,i)]
-          base=os.environ['combined']
-          p='apps/web/public/updates.json'
-          notes=json.loads(version(base,p))
-          add=next(n for n in json.loads(version('HEAD',p)) if n['id']=='in-app-manual')
-          cards={
-              'calendar-leave-trello':'calendar#look-at-the-calendar',
-              'off-today-signs':'calendar#who-is-on-leave-today-and-holidays',
-              'annual-leave-by-hour':'house-owner#ask-for-leave',
-              'camera-switch-in-call':'talk-and-chat#camera',
-              'github-feed-rows':'talk-and-chat#cards-from-github',
-              'walkway-warning':'house#decorate',
-              'one-game-art-credit':'house#your-character-and-outfits',
-              'how-to-play-every-game':'play#start-a-game',
-              'open-tables-ten-seats':'play#open-tables-and-set-the-rules',
-              'house-settings-rows':'house-owner#house-settings',
-          }
-          for note in notes:
-              if note['id'] in cards:
-                  note['guide']=cards[note['id']]
-          s=json.dumps([add]+notes, ensure_ascii=False, indent=2)+'\n'
-          save()
-          for p,old,new in [
-            ('docs/guide/play.md','2 ถึง 9 คน · ชิปไม่มีมูลค่า','2 ถึง 10 คน · ชิปไม่มีมูลค่า'),
-            ('docs/guide/play.en.md','2 to 9 players; chips have','2 to 10 players; chips have')]:
-              s=Path(p).read_text()
-              if old in s:
-                  change(old,new)
-                  save()
-              else:
-                  assert new in s
-          p='apps/web/scripts/pwa.test.mjs'
-          s=version(base,p)
-          topic=version('HEAD',p)
-          change('  let areas = 0;', '  let areas = 0;\n  const manual = { window: 0, th: 0, en: 0 };')
-          anchor='    // The operator monitor'
-          change(anchor,part(topic,'    // The manual in the app:',anchor)+anchor)
-          anchor='  // 182 KiB:'
-          change(anchor,part(topic,'  assert.ok(manual.window','  // 181 KiB:')+anchor)
-          change(".filter((f) => f !== 'latest.json');",".filter((f) => f !== 'latest.json' && f !== 'guide.json');")
-          save()
-          ui='apps/web/src/ui/'
-          p=ui+'common.tsx'
-          s=version('HEAD',p)
-          original=version(base,p)
-          anchor='/** The '+chr(96)+'ref'+chr(96)+' of a box'
-          change(anchor,part(original,'/** Beside what is said of somebody',anchor)+anchor)
-          change("import { language, t }","import type { HouseSession } from '../lib/house';\nimport { language, t }")
-          save()
-          p=ui+'House.tsx'
-          s=Path(p).read_text()
-          if "from '../lib/manual'" not in s:
-              change("import { CAN_SHARE_SCREEN, LocalMedia }", "import { HELP, manualAt, openManual } from '../lib/manual';\nimport { CAN_SHARE_SCREEN, LocalMedia }")
-          for bit in ['endLoanVisit','manualAt.value !== null', 'title="คู่มือ"', 'help={HELP.meeting}', 'const Manual = lazyOf', 'openManual(null)']:
-              assert bit in s,bit
-          save()
-          for filename in ['GameGallery','Games','Decorate','Meeting']:
-              p=ui+filename+'.tsx'
-              s=version(base,p)
-              s="import { HELP } from '../lib/manual';\n"+s
-              if filename=='GameGallery':
-                  anchor="      title={club ? 'เกมข้ามวัน' : 'วงเกม'}"
-                  change(anchor,anchor+'\n      help={HELP.games}')
-              elif filename=='Games':
-                  change("เปิดที่บอร์ดของบ้าน แท็บวาดทายคำ","เปิดที่ เล่น → วงเกม หรือปุ่มตั้งวง")
-                  anchor="      title={props.fresh ? 'ตั้งวงใหม่' : 'เกม'}"
-                  change(anchor,anchor+'\n      help={HELP.games}')
-              elif filename=='Decorate':
-                  change("import { Icon } from './common';","import { HelpButton, Icon } from './common';")
-                  anchor=": 'แต่งบ้าน'}</h2>"
-                  change(anchor,anchor+'\n          <HelpButton at={HELP.decorate} />')
-              else:
-                  change("import { ConfirmButton, Icon, Portrait, useOutsideClose }", "import { ConfirmButton, HelpButton, Icon, Portrait, useOutsideClose }")
-                  for mode in ('room','online'):
-                      anchor='<ModeSwitch mode="'+mode+'" onMode={props.onMode} />'
-                      change(anchor,anchor+'\n          <HelpButton at={HELP.meeting} />')
-              save()
-          assert 'help={HELP[shown]}' in Path(ui+'Members.tsx').read_text()
-          assert 'lines: 63,' in Path('apps/web/vite.config.ts').read_text()
+          p=Path("apps/web/test/security-log.test.ts")
+          s=p.read_text()
+          line="  await click('ตั้งค่าบ้าน');"
+          assert s.count(line)==1
+          p.write_text(s.replace(line,line+"\n  await vi.waitFor(() => expect(button('ประวัติความปลอดภัย')).toBeDefined());"))
+          p=Path("apps/web/e2e/co-owner.spec.ts")
+          s=p.read_text()
+          a="  await expect(member.getByRole('button', { name: /ลบบ้านถาวร/ })).toHaveCount(0);\n"
+          b="  await member.getByRole('button', { name: /^ธีมบ้าน/ }).click();\n"
+          assert s.count(a+b)==1
+          p.write_text(s.replace(a+b,b+a))
+          for name,anchor in [('apps/web/README.md','| House settings '),('docs/testing.en.md','| House settings '),('docs/testing.md','| ตั้งค่าบ้าน '),('apps/web/scripts/pwa.test.mjs','    HouseSettings: 8,')]:
+              p=Path(name)
+              s=p.read_text()
+              lines=[l for l in s.splitlines() if l.startswith(anchor) and ' 8' in l]
+              assert len(lines)==1,lines
+              p.write_text(s.replace(lines[0],lines[0].replace(' 8',' 6')))
           PY
           git add -u
-          git diff --cached --stat "$combined"
-          git diff --cached --quiet "$combined" -- .github
-          echo "COMBINED=$combined" >> "$GITHUB_ENV"
-      - uses: ./.github/actions/setup
-      - name: Verify guide links, source and public history
-        run: |
-          set -euo pipefail
-          git diff --cached --name-only -z "$COMBINED" -- '*.ts' '*.tsx' '*.mjs' '*.md' '*.json' | xargs -0 pnpm exec biome check --write
-          git add -u
-          git diff --cached --check "$COMBINED"
-          UPDATES_BASE="$COMBINED" GITHUB_HEAD_REF=feat/in-app-manual node scripts/updates.mjs check
-          node --test scripts/updates.test.mjs
-          pnpm lint
-          git commit -m "Connect the manual to current house settings, table rules and release history"
-      - name: Test the current build with guide links and size limits
-        run: |
+          git diff --cached --check
+          git diff --cached --name-only -z | xargs -0 pnpm exec biome check
           node scripts/art.mjs --placeholders
           pnpm run wasm:build
-          pnpm --filter @tangwong/web typecheck
-          pnpm --filter @tangwong/web exec vitest run test/guide.test.ts test/manual.test.tsx test/co-owner.test.tsx test/sketch.test.tsx
+          pnpm --filter @tangwong/web exec vitest run test/security-log.test.ts test/co-owner.test.tsx test/fight.test.tsx
           pnpm --filter @tangwong/web run build:verified
-      - name: Exercise integrated menus and table guides with Chrome
+          git commit -m "Wait for the settings tab before checking owner access and tighten the lazy bundle budget"
+      - name: Publish reviewed branch changes
         env:
-          TW_E2E_PREBUILT: "1"
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          if [ -z "$(fc-list :lang=th)" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends fonts-tlwg-loma-otf
-          fi
-          pnpm --filter @tangwong/web exec playwright test e2e/manual.spec.ts e2e/manage.spec.ts e2e/draw-guess-screen.spec.ts e2e/game-gallery.spec.ts --project=chrome --retries=0
+          set -euo pipefail
+          git diff --quiet 470f02ef80bf936f4f2b4c3a25668970ae221414 HEAD -- .github
+          git diff --check 470f02ef80bf936f4f2b4c3a25668970ae221414 HEAD
+          git merge-base --is-ancestor 470f02ef80bf936f4f2b4c3a25668970ae221414 HEAD
+          gh auth setup-git
+          git push origin HEAD:refs/heads/feat/house-settings-rows
