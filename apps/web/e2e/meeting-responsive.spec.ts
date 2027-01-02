@@ -50,6 +50,7 @@ test('meeting controls, board and chat stay usable when a small phone rotates mi
   const hud = page.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' });
   await hud.getByRole('button', { name: 'กางแผงห้องประชุม' }).tap();
   await expect(hud.getByLabel('ข้อความถึงทุกคนในห้อง')).toBeInViewport({ ratio: 0.99 });
+  await expect(hud.getByRole('button', { name: 'คู่มือเรื่องนี้' })).toBeInViewport({ ratio: 0.99 });
   await hud.getByRole('button', { name: 'ออก', exact: true }).tap();
   await expect(hud).toHaveCount(0);
   expect(errors).toEqual([]);

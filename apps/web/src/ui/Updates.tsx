@@ -1,6 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { language, t } from '../lib/i18n';
+import { lazyOf } from '../lib/lazy';
+import { manualAt, openManual } from '../lib/manual';
 import { mode } from '../lib/store';
 import {
   type Chosen,
@@ -19,6 +21,17 @@ import {
 import { Icon } from './common';
 import { OutsideHead } from './OutsideHead';
 import '../styles/updates.css';
+
+const Manual = lazyOf(() => import('./Manual').then((m) => m.Manual), null);
+
+/** To the card of the manual that explains an entry. */
+const GuideLink = ({ at }: { at?: string }) =>
+  at ? (
+    <button class="btn sm" type="button" onClick={() => openManual(at)}>
+      <Icon name="help" />
+      {t('อ่านในคู่มือ', 'Read in the manual')}
+    </button>
+  ) : null;
 
 type View = 'days' | 'all';
 /** What one more step brings: days of the summary, or entries of the full list. */
@@ -109,6 +122,7 @@ const Entries = ({ notes, names }: { notes: Note[]; names: Names }) => (
         <div>
           <h3>{note[language.value][0]}</h3>
           <p>{note[language.value][1]}</p>
+          <GuideLink at={note.guide} />
         </div>
       </article>
     ))}
@@ -147,6 +161,7 @@ function Summary({ notes, names, searched }: { notes: Note[]; names: Names; sear
                       <Icon name="down" />
                     </summary>
                     <p>{note[language.value][1]}</p>
+                    <GuideLink at={note.guide} />
                   </details>
                 </li>
               ))}
@@ -268,6 +283,8 @@ export function Updates() {
     what();
     setSteps(1);
   };
+  // the manual of this page closes with it
+  useEffect(() => () => openManual(null), []);
   const latest = days?.find((day) => day.day)?.day;
   const oldest = days?.at(-1)?.day;
   return (
@@ -458,6 +475,7 @@ export function Updates() {
           <a href="/">{t('กลับหน้าแรก', 'Back to home')}</a>
         </footer>
       </div>
+      {manualAt.value !== null && <Manual at={manualAt.value} onClose={() => openManual(null)} />}
       {away && (
         <button
           class="news-up"

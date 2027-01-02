@@ -29,15 +29,16 @@ Add a new Thai and English entry to [updates.json](../apps/web/public/updates.js
 }
 ```
 
-This example is fictional. An entry has these five fields and may have `top`. No other field is allowed:
+This example is fictional. An entry has these five fields and may have `top` and `guide`. No other field is allowed:
 
-| Field         | Rule                                                                                                                                                                                   |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | Unique, in kebab-case, at most 80 characters. It never changes afterwards                                                                                                              |
-| `day`         | `null` in a new entry. The deploy decides the day                                                                                                                                      |
-| `kind`        | `new`, `improved` or `fixed`                                                                                                                                                           |
-| `th` and `en` | A title of at most 80 characters and a description of at most 300. Plain text without links, line breaks, `<` or `>`. The Thai text needs Thai letters and the English text Latin ones |
-| `top`         | Optional. `true` for what people should hear of before the other updates of that day                                                                                                   |
+| Field         | Rule                                                                                                                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | Unique, in kebab-case, at most 80 characters. It never changes afterwards                                                                                                                    |
+| `day`         | `null` in a new entry. The deploy decides the day                                                                                                                                            |
+| `kind`        | `new`, `improved` or `fixed`                                                                                                                                                                 |
+| `th` and `en` | A title of at most 80 characters and a description of at most 300. Plain text without links, line breaks, `<` or `>`. The Thai text needs Thai letters and the English text Latin ones       |
+| `guide`       | `<guide file>#<English heading>`, e.g. `house-owner#roles` (`README.md` is `start`): the card of the manual in the app that explains the entry. Required for a new `new` or `improved` entry |
+| `top`         | Optional. `true` for what people should hear of before the other updates of that day                                                                                                         |
 
 The daily summary shows up to four headlines of what is new, three of what is improved and three of what is fixed. Entries with `top` come first and the others follow in the order of the file. Use it for a few entries a day, such as a large feature or a problem that many people had.
 
@@ -52,6 +53,7 @@ The history grows every day, so the page does not download all of it at first. [
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `/updates/latest.json` | How many updates of each kind every day has, which file holds that day, and the entries of the newest days (at least 40) | When the page opens                                                                                          |
 | `/updates/<n>.json`    | The entries of neighbouring days, at least 40 in all (the newest file may have fewer). Number 1 is the oldest            | When somebody scrolls to one of its days                                                                     |
+| `/updates/guide.json`  | The entries with `guide`, titles only                                                                                    | The manual in the app is opened                                                                              |
 | `/updates.json`        | Every entry                                                                                                              | When somebody searches, and where `latest.json` is missing, as with `pnpm dev`. The release reads it as well |
 
 - A day is always in one file. Files are filled from the oldest day on, so a full one stays the same when new days come.

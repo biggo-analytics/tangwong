@@ -1,5 +1,16 @@
 [
   {
+    "id": "in-app-manual",
+    "day": null,
+    "kind": "new",
+    "guide": "start#the-manual-in-the-app",
+    "th": ["เปิดคู่มือได้ในแอป", "กด อื่น ๆ แล้วเลือก คู่มือ หรือกด ? บนหัวหน้าต่าง ค้นหาได้ว่าแต่ละเรื่องเข้าจากตรงไหน ทำอะไรได้ และใครใช้ได้"],
+    "en": [
+      "Read the manual inside the app",
+      "Open อื่น ๆ (more), then คู่มือ (manual), or press ? at the top of a window. Search where to open each thing, what it does and who can use it."
+    ]
+  },
+  {
     "id": "how-to-play-every-game",
     "day": null,
     "kind": "improved",
@@ -7,7 +18,8 @@
     "en": [
       "Every game has a how to play button",
       "Press วิธีเล่น on a game card before you join, or the question mark at the top of a table while you play. Draw and guess has it too."
-    ]
+    ],
+    "guide": "play#start-a-game"
   },
   {
     "id": "open-tables-ten-seats",
@@ -20,7 +32,8 @@
     "en": [
       "New tables without furniture, and ten seats for Pok Deng",
       "Press ตั้งวงใหม่ and choose a game to open another table at once. A set placed later takes a table that has none, and deleting a set leaves its table open. A Pok Deng table now has 10 seats, and the bin button on a card closes a table."
-    ]
+    ],
+    "guide": "play#open-tables-and-set-the-rules"
   },
   {
     "id": "github-card-days",
@@ -46,7 +59,8 @@
     "en": [
       "House settings are now tidy rows that are easier to scan",
       "Each subject has its own card, with switches for on and off. Press a row to change the theme or see the history. Deleting the house is last and has to be opened first."
-    ]
+    ],
+    "guide": "house-owner#house-settings"
   },
   {
     "id": "loans-house-switch",
@@ -124,7 +138,8 @@
     "en": [
       "Leave, holidays and the team's Trello cards are all in the house calendar",
       "Ask for leave from a day of the calendar. Requests that wait show to whoever asked and whoever approves. Trello cards with a due date, tasks, appointments and leave of a team space show to the people of that room. The calendar of a task board shows holidays and who is away too."
-    ]
+    ],
+    "guide": "calendar#look-at-the-calendar"
   },
   {
     "id": "off-today-signs",
@@ -137,7 +152,8 @@
     "en": [
       "See at once whether today is a holiday or who is on leave",
       "Meeting rooms, names on the map, private rooms, desks and the lists of people say that it is a holiday or who is on leave today. Leave by the hour shows its time, and the sign goes away when it is over."
-    ]
+    ],
+    "guide": "calendar#who-is-on-leave-today-and-holidays"
   },
   {
     "id": "annual-leave-by-hour",
@@ -150,7 +166,8 @@
     "en": [
       "Annual leave by the hour",
       "Pick a time such as 10:00 to 12:00 and only those hours are taken off your days. A working day is 8 hours and lunch from 12:00 to 13:00 is not counted. Whoever manages the forms can switch it off under กฎวันลา (leave rules)."
-    ]
+    ],
+    "guide": "house-owner#ask-for-leave"
   },
   {
     "id": "camera-switch-in-call",
@@ -163,7 +180,8 @@
     "en": [
       "Change camera during a call",
       "While your camera is on and the device has more than one, press สลับกล้อง (switch camera) on a phone to turn between the front and back cameras, or เลือกกล้อง (choose camera) on a computer to pick from a list. The call goes on."
-    ]
+    ],
+    "guide": "talk-and-chat#camera"
   },
   {
     "id": "chat-closes-on-other-screen",
@@ -186,7 +204,8 @@
     "en": [
       "GitHub updates in chat are compact rows, and house settings show two steps",
       "Updates from one repository are grouped, two lines each, with the whole name and the open buttons on a tap. House settings have go-and-tick-on-GitHub and fetch-the-list buttons, with nothing to reload by hand."
-    ]
+    ],
+    "guide": "talk-and-chat#cards-from-github"
   },
   {
     "id": "walkway-warning",
@@ -199,7 +218,8 @@
     "en": [
       "A warning when furniture blocks the way",
       "After you place or move a piece while decorating, if a door or a seat can no longer be reached, the map marks it. Choose ย้ายไปที่ว่างใกล้สุด (move to the nearest free spot) or ปล่อยไว้ (leave it)."
-    ]
+    ],
+    "guide": "house#decorate"
   },
   {
     "id": "one-game-art-credit",
@@ -212,7 +232,8 @@
     "en": [
       "The game art credit is now in one place",
       "The profile window shows Game art by LimeZu (limezu.itch.io), and the decorating and room building panels no longer show a credit."
-    ]
+    ],
+    "guide": "house#your-character-and-outfits"
   },
   {
     "id": "color-cue",

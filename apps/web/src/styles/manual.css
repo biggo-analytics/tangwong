@@ -1,0 +1,275 @@
+/* The manual (ui/Manual.tsx): over whichever window asked for it. */
+.modal-wrap.manual-wrap {
+  z-index: 95;
+}
+.manual {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, 100%);
+  height: 100%;
+  overflow: hidden;
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+.manual button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.manual .icon-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.manual > header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 6px 0 14px;
+}
+.manual > header h2 {
+  flex: 1;
+  font: 600 18px / 1.3 var(--f-display);
+}
+.manual-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 14px 12px;
+  padding-left: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.manual-search:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.manual-search .pxi {
+  width: 18px;
+  height: 18px;
+}
+.manual-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 16px;
+  outline: 0;
+}
+.manual-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+.manual nav {
+  width: 240px;
+  flex: none;
+  overflow: auto;
+  padding: 10px;
+  border-right: 1px solid var(--line);
+}
+.manual nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.manual nav button span:not(.ico) {
+  flex: 1;
+}
+.manual nav small {
+  color: var(--ink-2);
+}
+.manual nav .pxi {
+  width: 18px;
+  height: 18px;
+}
+.manual nav button:hover {
+  background: var(--card-2);
+}
+.manual nav button[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.manual-page {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px 24px;
+  background: var(--card-2);
+}
+.manual-page > h3 {
+  margin: 0 0 12px;
+  font: 600 19px / 1.35 var(--f-display);
+}
+.manual-wait {
+  padding: 20px;
+  color: var(--ink-2);
+}
+.manual-card {
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.manual-card[data-here] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.manual .manual-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px 6px;
+  border-radius: 12px;
+}
+.manual-head > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.manual-head small,
+.manual-news small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.manual-head > .ico .pxi {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+}
+.manual-head[aria-expanded="true"] > .ico .pxi {
+  transform: rotate(180deg);
+}
+.manual-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #f2b92e;
+  color: #282641;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.manual-tag[data-kind="improved"] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.manual-card dl {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0;
+  padding: 2px 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.manual-card dt {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.manual-card dd {
+  margin: 0;
+}
+.manual-step {
+  white-space: nowrap;
+}
+.manual-step .pxi {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  vertical-align: -3px;
+  color: var(--accent);
+}
+.manual-next {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 1px 4px;
+  border: solid var(--ink-2);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.manual a,
+.manual .manual-link {
+  display: inline;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.manual mark {
+  background: #f2b92e66;
+  color: inherit;
+  border-radius: 3px;
+}
+.manual-news {
+  border-radius: 12px;
+  background: var(--card);
+}
+.manual-news button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 12px 8px 14px;
+}
+.manual-news button + button {
+  border-top: 1px solid var(--line);
+}
+.manual-news button > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.manual-news .pxi {
+  width: 16px;
+  height: 16px;
+}
+.manual a.manual-more {
+  display: inline-block;
+  margin-top: 12px;
+}
+@media (max-width: 760px) {
+  .modal-wrap.manual-wrap {
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  }
+  .manual {
+    border-radius: 0;
+  }
+  .manual nav {
+    width: 100%;
+    border: 0;
+  }
+  .manual nav button {
+    min-height: 54px;
+  }
+  .manual-card dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

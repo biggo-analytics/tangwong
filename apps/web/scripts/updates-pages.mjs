@@ -4,6 +4,7 @@
  *
  *   /updates/latest.json   how many entries every day has and which file holds them, with the newest days already in it
  *   /updates/<n>.json      the entries of some days, 1 being the oldest
+ *   /updates/guide.json    the entries that name a card of the manual, titles only (src/ui/Manual.tsx)
  *
  * A day is never split. Files are filled from the oldest day on, so a full one stays the same when new days come. Their
  * number follows the entries and not the days, because a release signs at most 1,024 files at once
@@ -33,6 +34,13 @@ export function pages(notes) {
   return { latest: { days: index, notes: first }, files };
 }
 
+/** What the manual needs of the entries that name one of its cards. */
+export const guideNotes = (notes) =>
+  [...notes]
+    .filter((n) => n.guide && n.kind !== 'fixed')
+    .sort(byDay)
+    .map(({ id, day, kind, guide, th, en }) => ({ id, day, kind, guide, th: th[0], en: en[0] }));
+
 /** Write the files next to a build's updates.json. Files of an earlier split go first. */
 export function writePages(dist, notes) {
   const dir = path.join(dist, 'updates');
@@ -40,6 +48,7 @@ export function writePages(dist, notes) {
   fs.mkdirSync(dir);
   const { latest, files } = pages(notes);
   fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify(latest));
+  fs.writeFileSync(path.join(dir, 'guide.json'), JSON.stringify(guideNotes(notes)));
   files.forEach((list, i) => {
     fs.writeFileSync(path.join(dir, `${i + 1}.json`), JSON.stringify(list));
   });

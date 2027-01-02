@@ -5,11 +5,22 @@ import * as A from '../art/art.js';
 import { cardURL } from '../art/cards.js';
 import type { HouseSession } from '../lib/house';
 import { language, t } from '../lib/i18n';
+import { openManual } from '../lib/manual';
 import { mode } from '../lib/store';
 
 /** Pixel/stroke icon from the art module (static, trusted SVG markup). */
 export function Icon({ name }: { name: string }) {
   return <span class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: A.icon(name) }} />;
+}
+
+/** The "?" in the head of a window: the manual at the card about it. */
+export function HelpButton({ at }: { at: string }) {
+  const name = t('คู่มือเรื่องนี้', 'Manual for this');
+  return (
+    <button type="button" class="icon-btn" aria-label={name} title={name} onClick={() => openManual(at)}>
+      <Icon name="help" />
+    </button>
+  );
 }
 
 /** Beside what is said of somebody who is on leave today (ui/OffDays.tsx, ADR 0058). */
@@ -217,6 +228,8 @@ export function Modal(props: {
   /** Extra controls in the panel's bar: after the switch, and before the close button. */
   barStart?: ComponentChildren;
   barEnd?: ComponentChildren;
+  /** The manual card about this window: a "?" beside the close button. */
+  help?: string;
 }) {
   const group = useContext(PanelContext);
   const panel = props.panel ? group : null;
@@ -248,6 +261,7 @@ export function Modal(props: {
             {props.barStart}
             <span class="p-gap" />
             {props.barEnd}
+            {props.help && <HelpButton at={props.help} />}
             <button
               type="button"
               class="icon-btn p-close"
@@ -287,6 +301,7 @@ export function Modal(props: {
               <h2>{props.title}</h2>
               {props.sub && <p>{props.sub}</p>}
             </div>
+            {props.help && <HelpButton at={props.help} />}
             <button
               type="button"
               class="icon-btn"

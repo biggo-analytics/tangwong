@@ -1498,7 +1498,9 @@
   }
 }
 
-@media (max-width: 420px) {
+/* A short landscape screen also uses the narrow, floating in-room panel.
+   Keep its heading on one line to leave room for the chat and help button. */
+@media (max-width: 420px), (max-height: 520px) {
   .hud-head .m-ico,
   .hud-head .meet-mode .pxi,
   .hud-bar .btn:not(.meet-lock) .pxi {

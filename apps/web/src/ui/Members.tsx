@@ -4,6 +4,7 @@ import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
 import { lazyScreen } from '../lib/lazy-screen';
 import { owedLine } from '../lib/loans';
+import { HELP } from '../lib/manual';
 import { me, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, OffMark, Portrait, useOutsideClose } from './common';
@@ -225,6 +226,7 @@ export function MembersModal(props: {
       onClose={props.onClose}
       icon="friends"
       title="สมาชิกในบ้าน"
+      help={HELP[shown]}
       sub={`ทั้งหมด ${members.length} คน · ออนไลน์ ${members.filter(online).length} คน`}
       size="md"
       sheet

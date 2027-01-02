@@ -1,5 +1,6 @@
 import type { TableSummary } from '@tangwong/protocol';
 import { INSTALLED, installed } from '../games';
+import { HELP } from '../lib/manual';
 import { Modal } from './common';
 import { GameCover } from './GameCover';
 import { HowToButton } from './HowToButton';
@@ -55,7 +56,7 @@ export const GAME_INFO: Record<string, { desc: string; pills: string[]; how: str
   drawguess: {
     desc: 'คนหนึ่งวาด ที่เหลือทาย ยิ่งทายถูกเร็ว ยิ่งได้แต้มมาก',
     pills: ['2 คนขึ้นไป', 'ตาละ 1 นาที', 'ใช้บอร์ดของบ้าน'],
-    how: 'เปิดที่บอร์ดของบ้าน แท็บวาดทายคำ',
+    how: 'เปิดที่ เล่น → วงเกม หรือปุ่มตั้งวง',
   },
 };
 
@@ -91,6 +92,7 @@ export function GamesModal(props: {
       onClose={props.onClose}
       icon="cards"
       title={props.fresh ? 'ตั้งวงใหม่' : 'เกม'}
+      help={HELP.games}
       sub={props.fresh ? 'เลือกเกม ระบบเปิดวงใหม่แล้วพาเข้าไปเลย' : 'เลือกเกมแล้วชวนเพื่อนในบ้าน'}
     >
       <div class="gm-grid">

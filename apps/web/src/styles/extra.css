@@ -3726,7 +3726,7 @@ button.squeeze {
   justify-content: space-between;
 }
 .decor h2 {
-  margin: 0;
+  margin: 0 auto 0 0;
   font-size: 16px;
 }
 /* the bar over a selected piece: placed from the map's coordinates, centred above it */
@@ -6648,6 +6648,17 @@ fieldset.prefab-list {
   flex: 1;
   border-top: 1px solid var(--line);
 }
+/* Keep the room name beside the help and chat controls on small phones. */
+@container chat (max-width: 400px) {
+  .chat .chat-options > header {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .chat .ctitle > .chash,
+  .chat .ctitle > .cav {
+    display: none;
+  }
+}
 /* The chat's height also changes with the visual viewport when a phone keyboard opens. */
 @container chat (max-height: 420px) {
   .chat header {
@@ -8269,7 +8280,7 @@ body.pen-page .dock {
 }
 @media (max-height: 779px) {
   .world > .pop.more-menu {
-    --rowh: 40px;
+    --rowh: 39px;
     --ic: 26px;
     --icg: 15px;
     --fs: 14px;
@@ -8277,9 +8288,14 @@ body.pen-page .dock {
     --hh: 18px;
   }
 }
+@media (max-height: 719px) {
+  .world > .pop.more-menu {
+    --rowh: 35px;
+  }
+}
 @media (max-height: 699px) {
   .world > .pop.more-menu {
-    --rowh: 36px;
+    --rowh: 32px;
     --ic: 24px;
     --icg: 14px;
     --hs: none;

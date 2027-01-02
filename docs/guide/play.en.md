@@ -213,7 +213,7 @@ not chips.
 - **Open from:** **เล่น → วงเกม** → Pok Deng
 - **What it does:** Play against the dealer with house chips
 - **Who can use it:** Everyone · every plan
-- **Limits:** 2 to 9 players; chips have no monetary value
+- **Limits:** 2 to 10 players; chips have no monetary value
 
 1. Press a free seat, then **นั่งลงเล่น** (sit down to play). The table takes its number of chips from your balance and puts
    them in front of you, 1,000 at first.
