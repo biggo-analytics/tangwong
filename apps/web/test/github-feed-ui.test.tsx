@@ -119,7 +119,7 @@ it('draws news of one repository as one block of two-line rows, and a tap shows 
 });
 
 it('says in the row when an updated card changed, and shows no borrowed time on an old one', () => {
-  const at = new Date(2027, 0, 5, 9, 0).getTime();
+  const at = Date.UTC(2027, 0, 5, 2, 0); // 09:00 in Bangkok, whatever the machine's time zone
   const card = { kind: 'ci' as const, state: 'ok' as const, ref: 'ci:1', title: 'CI', links: [] };
   const items = [
     { m: { id: 1, at }, card: { ...card, updated: at + 3_600_000 } },
