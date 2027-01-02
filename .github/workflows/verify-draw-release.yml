@@ -93,7 +93,7 @@ jobs:
           settings=part(s,'/** "การต่อสู้" in the house settings','/** What the hit button')
           imports="".join(line for line in s.splitlines(keepends=True) if any(m in line for m in ["'../lib/api'", "'../lib/store'", "'./HouseRows'"]))
           for a in imports.splitlines(keepends=True):
-              s=s.replace(a,'')
+              s=s.replace(a,"import { api } from '../lib/api';\n" if "'../lib/api'" in a else '')
           fight.write_text(s.replace(settings,''))
           (ui/'FightSettings.tsx').write_text("""import type { HouseFight } from '@tangwong/protocol';
           import { useState } from 'preact/hooks';
