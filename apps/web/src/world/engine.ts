@@ -57,6 +57,7 @@ import {
   NEAR_CHAT_RADIUS,
   nearChatReaches,
   onDeskTop,
+  onPlot,
   planBounds,
   planById,
   planOffset,
@@ -64,6 +65,7 @@ import {
   plateText,
   plotStep,
   prefabById,
+  prefabWalls,
   type Room,
   roomFloor,
   roomVoice,
@@ -187,6 +189,7 @@ import { seatDepth, seatPose, seatSlots, showsLegs } from './seat';
 import { indexFeet } from './table-top';
 import { fitTag } from './tag-fit';
 import { overTops, type TopPiece } from './top-order';
+import { WalkWatch } from './walkway-watch';
 
 export const EMOJI: Record<Emote, string> = {
   wave: '👋',
@@ -225,10 +228,8 @@ export const STATUS_TEXT: Record<Status, string> = {
   away: 'ไม่อยู่',
   work: 'กำลังทำงาน',
 };
-/** People inside a private zone hear only each other (the server applies the same rule to near chat). */
 /** The yard as the location chip names it when the person stands on a corridor; same id, so nothing else changes. */
 const CORRIDOR_ZONE: A.Zone = { ...A.YARD, name: 'ทางเดิน' };
-export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Budget for starting direct links. Incoming voices always have a slot. */
 export const MAX_MEDIA_LINKS = 8;
 /** After a pause with nobody moving, check for visual changes less frequently. */
@@ -533,6 +534,8 @@ export type BuildTool = 'hand' | 'land' | 'room' | 'prefab' | 'corridor' | 'door
 export interface BuildGhost {
   tool: 'land' | 'room' | 'prefab' | 'plan' | 'corridor' | 'door' | 'wall' | 'edit' | 'move';
   rect: TileRect;
+  /** prefab: the door it will come with, in tiles from the room's top-left corner. */
+  doors?: TileRect[];
   /** prefab: which ready-made room. */
   prefab?: string;
   /** plan: which whole plan (its rect is the box around all of it). */
@@ -626,6 +629,7 @@ interface Plate {
   y: number;
   wall: boolean;
   text: string;
+  owner: string | undefined;
   state: PlateState;
   mine: boolean;
 }
@@ -715,6 +719,8 @@ export class World {
   /** One viewer-scoped snapshot feeds the canvas labels and the 3D office signs. */
   projectLights?: ReadonlyMap<string, { text: string; colour: string }>;
   drawProject?: (g: CanvasRenderingContext2D, zone: string, x: number, y: number, d: number) => number;
+  /** The sign of a holiday or of people on leave, beside the name of a meeting room (ui/OffDays.tsx). Its width. */
+  drawOff?: ((g: CanvasRenderingContext2D, x: number, y: number, d: number) => number) | undefined;
   private activityHits: { tab: string; uid?: string; x: number; y: number; w: number; h: number }[] = [];
   private visiblePeer(zone: string) {
     return areaOfZone(zone) === this.c.house.area.value && (isLevel(zone) ? zone : null) === this.level;
@@ -1411,6 +1417,7 @@ export class World {
       house.office?.value,
       house.social?.value,
       house.groups.value,
+      house.off.value,
       house.meet.value,
       house.meets.value,
       house.cars.value,
@@ -2550,8 +2557,10 @@ export class World {
       );
       if (!hit) return;
       const v = this.nextTurn(hit.id);
-      if (v) this.c.house.send({ t: 'decor.set', id: hit.id, turn: v.turn, flip: v.flip });
-      else this.c.onTurnBlocked?.();
+      if (v) {
+        this.walk.watch({ id: hit.id, item: hit.item, x: hit.x, y: hit.y, turn: v.turn });
+        this.c.house.send({ t: 'decor.set', id: hit.id, turn: v.turn, flip: v.flip });
+      } else this.c.onTurnBlocked?.();
     };
     // Escape works even from the search box
     const esc = (e: KeyboardEvent) => {
@@ -2910,6 +2919,7 @@ export class World {
     this.indexDecor();
     if (this.display === 'map') this.loadDecorArt();
     this.markDecor();
+    this.walk.settle(list);
     // pieces of a pack that has not loaded yet: fetch its list, then look at the same pieces again (a new array: the index is kept per array)
     const items = list.map((p) => p.item);
     if (packsMissing(items))
@@ -2994,6 +3004,7 @@ export class World {
     // a fused plan (compact-c) makes the first house's map only the building: its art and geometry follow the layout
     A.useMap(layout.map === 'v3' ? 'v3' : this.c.house.map.value, layout.fuse);
     this.layout = layout;
+    this.walk.clear();
     this.syncAudience();
     this.geo = derive(layout);
     this.geoClosed = derive(layout, { closed: true });
@@ -3064,6 +3075,7 @@ export class World {
           y,
           wall: onWall,
           text: plateText(r),
+          owner: r.owner,
           state: !r.owner ? 'vacant' : r.locked ? 'locked' : 'open',
           mine: r.owner === uid,
         };
@@ -3339,13 +3351,6 @@ export class World {
     }
   }
 
-  /** The ที่ดิน tool: paint (false) or erase (true). Switching drops what was drawn and not yet confirmed. */
-  setLandErase(on: boolean) {
-    this.landErase.value = on;
-    this.landBox.value = false;
-    this.setBrushSize(this.brushSize.value);
-  }
-
   /** The ที่ดิน tool's three modes: the brush, a box (drag a rectangle) and the eraser (a brush that takes land away). */
   setLandMode(m: 'brush' | 'box' | 'erase') {
     this.landErase.value = m === 'erase';
@@ -3374,24 +3379,20 @@ export class World {
     const n = this.brushSize.value;
     const lo = Math.floor((n - 1) / 2);
     const erase = this.landErase.value;
-    const own = new Set<string>();
-    for (const p of this.layout.land)
-      for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) own.add(`${x},${y}`);
+    // Check only the brush's nine tiles at most, even on a large plot.
+    const target = erase ? this.paint.del : this.paint.add;
     for (let dy = 0; dy < n; dy++)
       for (let dx = 0; dx < n; dx++) {
-        const k = `${t.x - lo + dx},${t.y - lo + dy}`;
-        if (erase) {
-          if (own.has(k)) this.paint.del.add(k);
-        } else if (!own.has(k)) this.paint.add.add(k);
+        const x = t.x - lo + dx;
+        const y = t.y - lo + dy;
+        if (onPlot(this.layout, x, y) === erase) target.add(`${x},${y}`);
       }
     this.paintCount.value = this.paint.add.size + this.paint.del.size;
   }
 
   /** The box from the tile where the drag began to this one: every free tile in it joins what was painted before. */
   private stampBox(a: { x: number; y: number }, b: { x: number; y: number }) {
-    const x0 = Math.min(a.x, b.x);
-    const y0 = Math.min(a.y, b.y);
-    this.boxRect = { x: x0, y: y0, w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
+    this.boxRect = this.dragRect('land', a, b);
     const own = new Set<string>();
     for (const p of this.layout.land)
       for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) own.add(`${x},${y}`);
@@ -3416,14 +3417,16 @@ export class World {
 
   /** The brush ghost: the painted tiles, checked as a whole by the same rule the house runs. */
   private paintGhost(pinned: boolean): BuildGhost | null {
-    const cells = [...this.cellsOf(this.paint.add), ...this.cellsOf(this.paint.del)];
+    const add = this.cellsOf(this.paint.add);
+    const del = this.cellsOf(this.paint.del);
+    const cells = [...add, ...del];
     if (!cells.length) return null;
     const xs = cells.map((c) => c[0]);
     const ys = cells.map((c) => c[1]);
     const x = Math.min(...xs);
     const y = Math.min(...ys);
     const rect = { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
-    const c = checkLandPaint(this.layout, this.cellsOf(this.paint.add), this.cellsOf(this.paint.del), this.anchors());
+    const c = checkLandPaint(this.layout, add, del, this.anchors());
     return {
       tool: 'land',
       rect,
@@ -3521,6 +3524,20 @@ export class World {
     return this.decor.map((d) => ({ x: d.x, y: d.y }));
   }
 
+  /**
+   * Would the house refuse this because it cuts a doorway into a room that is somebody else's? (Its own rule: `doors` are
+   * the ones the step brings, `after` is the layout with the step taken.)
+   */
+  private intoOwned(doors: readonly TileRect[], after?: () => Layout): boolean {
+    const uid = this.c.me.uid;
+    const perms = this.c.house.permsOf(uid);
+    if (perms.has('build') && perms.has('seeall')) return false;
+    const rules = builderRules();
+    return (
+      rules.doorsIntoOwned(this.layout, doors, uid) || (!!after && rules.opensIntoOwned(this.layout, after(), uid))
+    );
+  }
+
   private makeGhost(tool: BuildGhost['tool'], rect: TileRect, pinned: boolean, room?: number): BuildGhost {
     const rules = builderRules();
     if ((tool === 'edit' || tool === 'move') && room !== undefined) {
@@ -3528,10 +3545,14 @@ export class World {
         tool === 'edit'
           ? rules.checkRoomEdit(this.layout, room, rect, this.anchors())
           : rules.checkRoomMove(this.layout, room, rect.x, rect.y, this.anchors());
+      if (c.ok && this.intoOwned([], () => rules.roomChanged(this.layout, room, rect, tool === 'move')))
+        return { tool, rect, room, ok: false, reason: 'room_owned', pinned };
       return { tool, rect, room, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'door') {
       const r = rules.toggleDoor(this.layout, rect.x, rect.y);
+      if (r.ok && this.intoOwned([r.rect]))
+        return { tool, rect: r.rect, ok: false, reason: 'room_owned', action: r.action, pinned };
       return r.ok
         ? { tool, rect: r.rect, ok: true, action: r.action, pinned }
         : { tool, rect: { x: rect.x, y: rect.y, w: 1, h: 1 }, ok: false, reason: r.reason, pinned };
@@ -3557,6 +3578,19 @@ export class World {
         if (spots.some((r) => feet.some((f) => overlap(f, [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE]))))
           c = { ok: false, reason: 'has_decor' };
       }
+      if (c.ok) {
+        const at = shiftPlan(plan, dx, dy);
+        const parts = at.rooms.map((r) => planRoom(r)!);
+        const doors = parts.flatMap((q) => q.doors);
+        const after = () =>
+          rules.plusBuilt(this.layout, {
+            rooms: parts.map((q) => q.rect),
+            corridors: at.corridors,
+            walls: parts.flatMap((q) => q.walls),
+            doors,
+          });
+        if (this.intoOwned(doors, after)) c = { ok: false, reason: 'room_owned' };
+      }
       return { tool, rect, plan: plan.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'prefab') {
@@ -3572,13 +3606,20 @@ export class World {
       // furniture of the house standing in the footprint (its feet), not only anchored inside it
       const px: A.Rect = [rect.x * TILE, rect.y * TILE, rect.w * TILE, rect.h * TILE];
       if (c.ok && this.decorFeet().some((f) => overlap(f, px))) c = { ok: false, reason: 'has_decor' };
-      return { tool, rect, prefab: p.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
+      const placed = rules.defaultPrefabDoors(this.layout, p, rect.x, rect.y);
+      const after = () =>
+        rules.plusBuilt(this.layout, { rooms: [rect], walls: prefabWalls(p, rect.x, rect.y), doors: placed });
+      if (c.ok && this.intoOwned(placed, after)) c = { ok: false, reason: 'room_owned' };
+      const doors = placed.map((d) => ({ ...d, x: d.x - rect.x, y: d.y - rect.y }));
+      return { tool, rect, doors, prefab: p.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'land') return this.paintGhost(pinned) ?? { tool, rect, ok: false, reason: 'bad_size', pinned };
-    const c =
+    let c: Check =
       tool === 'room'
         ? rules.checkRoom(this.layout, rect, this.anchors())
         : rules.checkCorridor(this.layout, rect, this.anchors());
+    const built = tool === 'room' ? { rooms: [rect] } : { corridors: [rect] };
+    if (c.ok && this.intoOwned([], () => rules.plusBuilt(this.layout, built))) c = { ok: false, reason: 'room_owned' };
     return { tool, rect, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
   }
 
@@ -3597,7 +3638,7 @@ export class World {
       x
         ? `${x.tool}${x.action === 'remove' ? '-' : ''}:${x.rect.x},${x.rect.y},${x.rect.w},${x.rect.h}:${x.ok ? 'ok' : x.reason}:${x.pinned ? 1 : 0}${x.tool === 'land' ? `:${this.paintCount.value}` : ''}`
         : '';
-    if (key(cur) === key(g)) return;
+    if (key(cur) === key(g) && JSON.stringify(cur?.doors) === JSON.stringify(g?.doors)) return;
     this.ghost.value = g;
     // the page's hook leaves the count of painted tiles out: it says where the land is, not how it was drawn
     this.cv.dataset.ghost = key(g).replace(/^(land[^:]*:[^:]*:[^:]*:[^:]*):\d+$/, '$1');
@@ -3608,7 +3649,7 @@ export class World {
     if (g) this.setGhost(this.makeGhost(g.tool, g.rect, g.pinned, g.room));
   }
 
-  /** The rectangle dragged from one tile to another: a room's footprint, or a straight 2-wide corridor. */
+  /** The rectangle dragged from one tile to another: a box of land, a room or a 2-wide corridor. */
   private dragRect(
     tool: 'land' | 'room' | 'corridor',
     a: { x: number; y: number },
@@ -3693,7 +3734,7 @@ export class World {
       this.setGhost(this.makeGhost(tool, this.dragRect(tool, tile, tile), false));
     else if (tool === 'prefab') {
       if (this.prefabPick.value) this.setGhost(this.makeGhost('prefab', this.prefabRectAt(tile), false));
-    } else if (tool === 'door') this.setGhost(this.makeGhost('door', { x: tile.x, y: tile.y, w: 1, h: 1 }, true));
+    } else if (tool === 'door') this.setGhost(this.doorGhost(wx, wy, true));
     else if (tool === 'wall') this.setGhost(this.makeGhost('wall', this.wallRect(tile, tile), false));
     else if (tool === 'del') this.pickToDelete(tile);
     else if (tool === 'edit') {
@@ -3715,6 +3756,12 @@ export class World {
         this.buildGesture!.base = { x: hit.x, y: hit.y, w: hit.w, h: hit.h };
       }
     }
+  }
+
+  /** The door ghost for a pointer at this map point (see doorAim). */
+  private doorGhost(wx: number, wy: number, pinned: boolean) {
+    const at = builderRules().doorAim(this.layout, wx / TILE, wy / TILE);
+    return this.makeGhost('door', { ...at, w: 1, h: 1 }, pinned);
   }
 
   private readonly ghostRect0: TileRect = { x: 0, y: 0, w: 1, h: 1 };
@@ -3750,14 +3797,13 @@ export class World {
     const g = this.buildGesture;
     const w = this.ptrWorld();
     if (!g) {
-      // a mouse hovering with the land tool: the plot follows it until it is placed
+      // A prefab follows the pointer until placed. Doors preview on walls.
       if (tool === 'prefab' && w && this.prefabPick.value && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
         this.setGhost(this.makeGhost('prefab', this.prefabRectAt(this.tileAt(w.x, w.y)), false));
       else if (tool === 'door' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned) {
-        const t = this.tileAt(w.x, w.y);
-        // only walls are worth showing while hovering
-        const g = this.makeGhost('door', { x: t.x, y: t.y, w: 1, h: 1 }, false);
-        this.setGhost(g.ok ? g : null);
+        // only walls are worth showing while hovering (a wall of somebody's room shows red, with why)
+        const g = this.doorGhost(w.x, w.y, false);
+        this.setGhost(g.ok || g.reason === 'room_owned' ? g : null);
       }
       return;
     }
@@ -3851,7 +3897,7 @@ export class World {
       return;
     }
     if (tool !== 'room' && tool !== 'corridor') return;
-    // a tap makes a plot, room or corridor of a usual size around it; a drag keeps what was drawn
+    // A tap uses the default room or corridor size. A drag keeps the drawn rectangle.
     const tile = g.tile;
     const rect = g.moved
       ? (this.ghost.value?.rect ?? this.dragRect(tool, tile, tile))
@@ -4020,7 +4066,7 @@ export class World {
     }
     if (gh?.tool === 'prefab' && gh.prefab) {
       // the whole room as it will look: floor, walls, door and furniture
-      const art = prefabArt(prefabById(gh.prefab)!);
+      const art = prefabArt(prefabById(gh.prefab)!, gh.doors);
       if (art) {
         g.globalAlpha = 0.78;
         g.drawImage(art, gh.rect.x * TILE, gh.rect.y * TILE);
@@ -4058,9 +4104,10 @@ export class World {
       if (!gh.ok && gh.reason) this.drawReason(g, gh.rect, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
     } else if (gh && !planned) {
       const col = gh.ok ? (gh.action === 'remove' ? '242,185,46' : '61,220,132') : '229,72,77';
-      rect(gh.rect, `rgba(${col},.32)`, `rgba(${col},${gh.pinned ? 1 : 0.7})`);
+      const box = gh.tool === 'door' ? builderRules().doorShown(this.layout, gh.rect) : gh.rect;
+      rect(box, `rgba(${col},.32)`, `rgba(${col},${gh.pinned ? 1 : 0.7})`);
       // red: say why, right under the preview (the build panel shows the same words)
-      if (!gh.ok && gh.reason) this.drawReason(g, gh.rect, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
+      if (!gh.ok && gh.reason) this.drawReason(g, box, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
       if (gh.tool === 'room') {
         // the floor inside the walls
         const f = roomFloor(gh.rect);
@@ -4313,8 +4360,41 @@ export class World {
     g.strokeRect(gx - 0.5, gy - pic.h - 0.5, pic.w + 1, pic.h + 1);
   }
 
+  /** After a drop while decorating: does the piece close a way? (The marks are drawn by walkway-drop.ts.) */
+  readonly walk = new WalkWatch({
+    pieces: () => this.decor,
+    scene: () => ({
+      geo: this.geo,
+      walls: A.SOLIDS,
+      doorways: [A.MAP.meetDoor, A.MAP.whisperDoor],
+      start: this.entrance(),
+      away: this.liveCars,
+    }),
+    mayStand: (p, x, y) => {
+      const d = this.itemOf(p);
+      return !!d && this.validAt(d, p.turn ?? 0, x, y, p.id, p.w, p.h);
+    },
+    move: (p, x, y) => {
+      this.c.house.send({ t: 'decor.move', id: p.id, x, y });
+      this.decor = this.decor.map((q) => (q.id === p.id ? { ...q, x, y } : q));
+      this.markDecor();
+    },
+    mark: (value) => {
+      this.hook('walkway', value);
+      this.wake();
+    },
+  });
+  private drawWalk: ((g: CanvasRenderingContext2D) => void) | null = null;
+
   setDecorMode(on: boolean) {
     this.endLook();
+    if (on)
+      import('./walkway-drop')
+        .then((m) => {
+          this.drawWalk = (g) => this.walk.result && m.drawWalkway(g, this.walk.result);
+        })
+        .catch(() => {});
+    else this.walk.clear();
     this.decorMode = on;
     // test hook: the keys decorate (E picks up, R turns, F flips) once the panel's effect has switched this on
     this.hook('decorMode', on ? '1' : '0');
@@ -4446,11 +4526,6 @@ export class World {
     this.wake();
   }
 
-  /** Whether the camera is free (looking around), for tests. */
-  isLooking(): boolean {
-    return this.look;
-  }
-
   private lookMove(e: PointerEvent) {
     const l = this.lookPress;
     if (!l || l.pid !== e.pointerId) return;
@@ -4557,6 +4632,7 @@ export class World {
     } else {
       const gh = this.ghostNow();
       if (!gh || !this.validAt(gh.d, gh.turn, gh.x, gh.y, p.id, gh.sw, gh.sh)) return this.c.onMoveBlocked?.();
+      this.walk.watch({ id: p.id, item: p.item, x: gh.x, y: gh.y, turn: gh.turn });
       this.c.house.send({
         t: 'decor.move',
         id: p.id,
@@ -4735,6 +4811,7 @@ export class World {
       const old = decorSize(r.d, r.turn, p.w, p.h);
       // a valid size is sent; anywhere else it snaps back
       if (this.validAt(r.d, r.turn, r.x, y, p.id, r.w, r.h) && (r.w !== old.w || r.h !== old.h)) {
+        this.walk.watch({ id: p.id, item: p.item, x: r.x, y, w: r.w, h: r.h });
         this.c.house.send({ t: 'decor.move', id: p.id, x: r.x, y, w: r.w, h: r.h });
         this.decor = this.decor.map((q) => (q.id === p.id ? { ...q, y, w: r.w, h: r.h } : q));
         this.markDecor();
@@ -4756,6 +4833,7 @@ export class World {
       }
       // a valid spot moves it; anywhere else it snaps back
       if (gh && p && this.validAt(gh.d, gh.turn, gh.x, gh.y, p.id, gh.sw, gh.sh) && (gh.x !== p.x || gh.y !== p.y)) {
+        this.walk.watch({ id: p.id, item: p.item, x: gh.x, y: gh.y });
         this.c.house.send({ t: 'decor.move', id: p.id, x: gh.x, y: gh.y });
         // show it there at once; the server's answer replaces this list
         this.decor = this.decor.map((q) => (q.id === p.id ? { ...q, x: gh.x, y: gh.y } : q));
@@ -4775,6 +4853,7 @@ export class World {
     if (gh && this.validAt(gh.d, gh.turn, gh.x, gh.y)) {
       const { turn, flip } = gh;
       const layer = this.placeLayer.value;
+      this.walk.watch({ item: gh.d.id, x: gh.x, y: gh.y, turn });
       this.c.house.send({
         t: 'decor.add',
         item: gh.d.id,
@@ -4888,6 +4967,7 @@ export class World {
     if (this.decor.length >= (this.c.house.area.value ? AREA_DECOR_MAX : MAX_DECOR)) return 'full';
     const pic = decorSize(d, p.turn, p.w, p.h);
     const send = (x: number, y: number, desk?: number) => {
+      if (desk === undefined && this.decorMode) this.walk.watch({ item: p.item, x, y, turn: p.turn, w: p.w, h: p.h });
       this.c.house.send({
         t: 'decor.add',
         item: p.item,
@@ -5247,13 +5327,6 @@ export class World {
     const me = this.self;
     if (!p || !me.sit) return null;
     return this.seatsOf(p).find((s) => Math.abs(s.x - me.x) < 1.5 && Math.abs(s.y - me.y) < 1.5) ?? null;
-  }
-
-  /** Is someone (not me) sitting on this table seat of a piece? A chair that is taken cannot be offered. */
-  setSeatTaken(id: number, seat: number): boolean {
-    const p = this.decor.find((q) => q.id === id);
-    const s = p && this.seatsOf(p).find((x) => x.seat === seat);
-    return !!s && this.takenBy(s.x, s.y);
   }
 
   /** Is every usable chair of this piece taken by someone else (so I cannot sit there)? */
@@ -7146,7 +7219,10 @@ export class World {
       }
       g.globalCompositeOperation = 'source-over';
     }
-    if (this.decorMode) this.drawDecorTools(g, img);
+    if (this.decorMode) {
+      this.drawDecorTools(g, img);
+      this.drawWalk?.(g);
+    }
     if (this.deskEdit.value !== null) this.drawDeskEdit(g, img);
     if (this.carry) this.drawCarryGhost(g, img, now);
     this.placeToolbar(img !== null);
@@ -7210,10 +7286,16 @@ export class World {
         g.fillStyle = '#3A3F5C';
         g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
         const zone = label === meetLabel ? 'meet' : mz;
-        if (zone && this.drawProject && !this.buildMode && !this.decorMode) {
-          const x = sx + w + 3 * d;
-          const width = this.drawProject(g, zone, x, sy - h, d);
-          if (width) this.activityHits.push({ tab: `team:${zone}`, x, y: sy - h, w: width, h });
+        if (zone && !this.buildMode && !this.decorMode) {
+          let x = sx + w + 3 * d;
+          const y = sy - h;
+          const width = this.drawProject?.(g, zone, x, y, d);
+          if (width) {
+            this.activityHits.push({ tab: `team:${zone}`, x, y, w: width, h });
+            x += width + 3 * d;
+          }
+          const off = this.drawOff?.(g, x, y, d);
+          if (off) this.activityHits.push({ tab: 'cal', x, y, w: off, h });
         }
       }
 
@@ -7242,7 +7324,8 @@ export class World {
       this.plateBoxes = [];
       for (const p of this.plates) {
         const ic = 14 * d;
-        const tw = g.measureText(p.text).width;
+        const text = house.named(p.text, p.owner);
+        const tw = g.measureText(text).width;
         const w = 9 * d + ic + 6 * d + tw + 11 * d;
         const h = 24 * d;
         const sx = Math.round(p.x * S - ox - (p.wall ? 0 : w / 2));
@@ -7287,7 +7370,7 @@ export class World {
         for (const path of plateIcon(vacant ? 'key' : p.state === 'locked' ? 'lock' : 'unlock')) g.stroke(path);
         g.restore();
         g.fillStyle = vacant ? '#1d6b3e' : '#252a47';
-        g.fillText(p.text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
+        g.fillText(text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
       }
 
       // test hook: where each plate is on screen (client px, its middle): room:x,y
@@ -7377,7 +7460,7 @@ export class World {
           if (!pic) continue;
           const p = pic.p;
           const table = deskTable(p, this.decor);
-          const name = (gift ? '🎁 ' : '') + (k.ownerName || 'โต๊ะประจำ');
+          const name = (gift ? '🎁 ' : '') + house.named(k.ownerName || 'โต๊ะประจำ', k.owner);
           const w = g.measureText(name).width + 10 * d;
           const h = 12 * d;
           // the middle of the table's front edge (the chair's middle when the chair has no table)
@@ -7636,6 +7719,8 @@ export class World {
             ink: '#372312',
           });
         if (p.label) badges.push({ text: p.label, bg: '#FBEFC9', ink: '#4A3A1C', edge: '#D9B35A' });
+        const leave = house.off.value.who.get(p.uid);
+        if (leave) badges.push({ text: leave, bg: '#8a6d00', ink: '#fff' });
         if (marks) {
           const hand = marks.hands.get(p.uid);
           if (p.uid === marks.speaker) badges.push({ text: 'ตาพูด', bg: GOLD, ink: '#2A2210' });

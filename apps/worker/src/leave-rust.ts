@@ -88,6 +88,68 @@ export function leaveRemind(asked: number, workingDays: number, first: string, d
   return Number.isNaN(at) ? null : at;
 }
 
+/** Leave by the clock that may go over days: from a minute of the first day until one of the last. */
+export interface ClockSpan {
+  from: string;
+  to: string;
+  start: number;
+  end: number;
+}
+/** A part of one day that somebody is away, in minutes of that day. */
+export interface AwayTime {
+  day: string;
+  who: number;
+  from: number;
+  to: number;
+}
+/** What `leave_away` calls leave by the clock, behind the parts of an ordinary request. */
+const CLOCK = LV_PARTS.length;
+/** The times that fit in one answer, and the rows that fit in one question beside the holidays. */
+const TIMES_MAX = 4096;
+const ROWS_MAX = 2000;
+
+/**
+ * When people are away, from a day on for some days (31 at most), on the days that the house works: day after day, and
+ * in the order of `who`. What touches, or what only lunch keeps apart, is one time.
+ */
+export function leaveAway(
+  rows: readonly { who: number; span: LvSpan | ClockSpan }[],
+  from: string,
+  days: number,
+  work: WorkDays,
+): AwayTime[] {
+  // a person's rows stay together: only then two halves of a day become a whole one
+  const all = [...rows].sort((a, b) => a.who - b.who);
+  const room = Math.min(ROWS_MAX, Math.floor(TIMES_MAX / days));
+  const first = nr(from);
+  const out: AwayTime[] = [];
+  for (let at = 0; at < all.length; ) {
+    let end = Math.min(at + room, all.length);
+    while (end < all.length && end > at + 1 && all[end]!.who === all[end - 1]!.who) end--;
+    const part = all.slice(at, end);
+    at = end;
+    put([
+      ...work.holidays,
+      ...part.flatMap(({ who, span }) =>
+        'part' in span ? [who, ...plain(span)] : [who, nr(span.from), nr(span.to), CLOCK, span.start, span.end],
+      ),
+    ]);
+    const count = wasm.leave_away(first, days, work.week, work.holidays.length, part.length);
+    if (count < 0) throw new RangeError('bad_away');
+    const view = scratchView();
+    for (let i = 0; i < count; i++) {
+      const [day, who, start, stop] = [0, 4, 8, 12].map((n) => view.getInt32(i * 16 + n, true)) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      out.push({ day: dateOf(first + day), who, from: start, to: stop });
+    }
+  }
+  return all.length > room ? out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.who - b.who)) : out;
+}
+
 /** The first day of work after the leave, or null in a house that never works. */
 export function leaveReturn(last: string, days: WorkDays): string | null {
   const day = wasm.leave_return(nr(last), days.week, put(days.holidays));

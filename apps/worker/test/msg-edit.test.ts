@@ -1,25 +1,9 @@
 import type { ChatMsg, SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { chatCrew } from './chat-kit';
+import { connect, sleep } from './helpers';
 
-type M = SpaceServerMsg;
-
-async function crew() {
-  const a = await signup('ต้น');
-  const b = await signup('แพรว');
-  const c = await signup('บอย');
-  const house = await newHouse(a.cookie, 'บ้านแก้ข้อความ');
-  await inviteAndJoin(a.cookie, b.cookie, house.id);
-  await inviteAndJoin(a.cookie, c.cookie, house.id);
-  const path = `/api/houses/${house.id}/ws`;
-  const ca = await connect<M>(path, a.cookie);
-  await ca.next('welcome');
-  const cb = await connect<M>(path, b.cookie);
-  await cb.next('welcome');
-  const cc = await connect<M>(path, c.cookie);
-  await cc.next('welcome');
-  return { a, b, c, house, path, ca, cb, cc };
-}
+const crew = () => chatCrew('บ้านแก้ข้อความ');
 const posted = async (from: Awaited<ReturnType<typeof crew>>['ca'], text: string): Promise<ChatMsg> => {
   from.send({ t: 'chat', text, scope: 'all' });
   return (await from.next('chat', (m) => m.msg.text === text)).msg;
@@ -36,7 +20,7 @@ it('the writer changes a room message: everyone sees the new text and the time; 
     expect(e.edited).toBeGreaterThan(0);
   }
   // history after a reload carries the new text and the mark
-  const again = await connect<M>(x.path, x.b.cookie);
+  const again = await connect<SpaceServerMsg>(x.path, x.b.cookie);
   const w = await again.next('welcome');
   expect(w.chat.find((c) => c.id === m.id)).toMatchObject({ text: 'ประชุมสี่โมง', edited: expect.any(Number) });
   // someone else cannot

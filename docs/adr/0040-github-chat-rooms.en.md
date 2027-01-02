@@ -28,8 +28,8 @@ repositories of a room they can read.
 
 **Cards.** A verified delivery for an installation and repository the house holds goes to every chat room that listens to
 it, through the parser, `branchWanted`, `feedWanted` and `mergeCard` of ADR 0037. One card per PR or run (`ref`) is
-updated in place. A card is a chat message from `sys:github` with a row in `gh_chat_cards`; the room keeps the newest 60
-and takes at most 12 new ones a minute. A redelivery of an event is not shown twice. Private rooms show cards only to
+updated in place. A card is a chat message from `sys:github` with a row in `gh_chat_cards`; the room keeps cards as chat
+history like any other message, without pruning, and takes at most 12 new ones a minute. A redelivery of an event is not shown twice. Private rooms show cards only to
 people who can read the room. Notifications use each person's level for that room (`gh_feed_pref`, zone `c<room>`).
 Old clients ignore the new message types and the optional `gh` field of a chat message.
 

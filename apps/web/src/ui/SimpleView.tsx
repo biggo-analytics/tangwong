@@ -9,7 +9,8 @@ import { me } from '../lib/store';
 import { STATUS_TEXT } from '../world/engine';
 import { whoHearsMe } from '../world/hearing';
 import { ensurePerson } from '../world/people';
-import { Icon, Portrait, Video } from './common';
+import { CameraSwitch } from './CameraSwitch';
+import { Icon, OffMark, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
 import { LeaveConfirm } from './LeaveConfirm';
 import { PersonVolume, PersonVolumeTag } from './PersonVolume';
@@ -24,6 +25,8 @@ interface SimpleProps {
   /** Buttons on the right of the header. */
   switcher: ComponentChildren;
   house: HouseSession;
+  /** What is off today, over the lists. */
+  off: ComponentChildren;
   media: LocalMedia;
   mesh: Mesh;
   rooms: Room[];
@@ -50,7 +53,7 @@ const roomIcon = (r: Room) => {
   return r.id === 'under' ? 'house' : 'knock';
 };
 
-function Person({ peer, room, mesh }: { peer: PeerInfo; room?: string; mesh: Mesh }) {
+function Person({ house, peer, room, mesh }: { house: HouseSession; peer: PeerInfo; room?: string; mesh: Mesh }) {
   const talking = peer.mic && mesh.speaking.value.has(peer.sid);
   return (
     <>
@@ -61,6 +64,7 @@ function Person({ peer, room, mesh }: { peer: PeerInfo; room?: string; mesh: Mes
           <PersonVolumeTag uid={peer.uid} />
         </b>
         <small>
+          <OffMark house={house} uid={peer.uid} />
           {talking ? 'กำลังพูด' : peer.pair ? 'กำลังคุยส่วนตัว' : peer.call ? 'อยู่ในคอล' : STATUS_TEXT[peer.status]}
           {room && ` · ${room}`}
         </small>
@@ -96,6 +100,7 @@ function Directory(p: SimpleProps) {
   );
   return (
     <div class="simple-directory">
+      {p.off}
       <div class="simple-tabs">
         <button type="button" aria-label="ห้อง" aria-pressed={!people} onClick={() => setPeople(false)}>
           {roomsTitle}
@@ -179,7 +184,12 @@ function Directory(p: SimpleProps) {
                   disabled={busy}
                   onClick={() => p.talk(peer.sid)}
                 >
-                  <Person peer={peer} room={p.rooms.find((r) => r.id === p.roomOf(peer.zone))?.name} mesh={p.mesh} />
+                  <Person
+                    house={p.house}
+                    peer={peer}
+                    room={p.rooms.find((r) => r.id === p.roomOf(peer.zone))?.name}
+                    mesh={p.mesh}
+                  />
                   <strong>
                     <Icon name="phone" />
                     {p.pair === peer.sid ? 'ในสาย' : p.asking === peer.sid ? 'รอตอบ' : 'ชวนคุย'}
@@ -280,6 +290,7 @@ function Controls({ media, waiting }: { media: LocalMedia; waiting: boolean }) {
         <Icon name={cam ? 'cam' : 'camOff'} />
         {cam ? 'ปิดกล้อง' : 'เปิดกล้อง'}
       </button>
+      <CameraSwitch media={media} class="campick-btn" label />
       {CAN_SHARE_SCREEN && (
         <button
           type="button"

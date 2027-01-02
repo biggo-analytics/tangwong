@@ -2,7 +2,7 @@ import { CAL_OFFS, CAL_UNITS, type CalRule, lvDayNumber } from '@tangwong/protoc
 import { calWeekday } from '@tangwong/protocol/calendar-words';
 import type { WorkDays } from './leave-rust';
 import { type Field, textKernel } from './text-wasm';
-import { scratchView, wasm } from './wasm';
+import { bytes, scratchView, wasm } from './wasm';
 
 /*
  * The calculations of the calendar in Rust (rust/src/calendar), with the values as the host has them. Days cross the
@@ -13,11 +13,21 @@ export const DAY_MINS = 1440;
 /** The rows that fit beside each other in the scratch buffer. */
 const SPANS_MAX = 8192;
 const BUSY_MAX = 5461;
+const PEOPLE_MAX = 256;
+/** One start minute and the 256 bits from cal_free, in the same order as the people in the search. */
+const SLOT_BYTES = 4 + PEOPLE_MAX / 8;
 /** Where a rule goes on for good. */
 const EVER = 0x7fff_ffff;
 
 export const dayNr = (date: string): number => lvDayNumber(date) ?? 0;
 export const dateOf = (nr: number): string => new Date(nr * 86_400_000).toISOString().slice(0, 10);
+
+const THAI = 7 * 3_600_000;
+const MINUTE = 60_000;
+/** Minutes since 1970 in Thai time, as the kernels count them. */
+export const thaiMinutes = (at: number): number => Math.floor((at + THAI) / MINUTE);
+/** The moment of a minute of a day in Thai time. */
+export const msOf = (day: string, mins: number): number => (dayNr(day) * DAY_MINS + mins) * MINUTE - THAI;
 
 function put(numbers: Iterable<number>): number {
   const view = scratchView();
@@ -91,8 +101,9 @@ export interface Search {
   limit: number;
 }
 
-/** Times at which the fewest people are busy, best first. */
-export function calFree(s: Search): { from: number; away: number }[] {
+/** Times at which the fewest people are busy, best first. The people away are positions in the original list. */
+export function calFree(s: Search): { from: number; away: number[] }[] {
+  if (!Number.isInteger(s.people) || s.people < 1 || s.people > PEOPLE_MAX) return [];
   let { busy, days } = s;
   // more than fits is a search over fewer days, never one that leaves somebody's appointment out
   while (busy.length > BUSY_MAX && days.length > 1) {
@@ -102,14 +113,66 @@ export function calFree(s: Search): { from: number; away: number }[] {
   }
   // one day with that much in it has no time to offer
   if (busy.length > BUSY_MAX) return [];
-  put(busy.flat());
-  const step = 30;
-  const found = wasm.cal_free(busy.length, s.people, s.mins, s.open, s.close, weekBits(days), s.now, step, s.limit);
+  const input = scratchView();
+  let used = 0;
+  try {
+    for (const [who, from, to] of busy) {
+      input.setInt32(used, who, true);
+      input.setInt32(used + 4, from, true);
+      input.setInt32(used + 8, to, true);
+      used += 12;
+    }
+    const step = 30;
+    const found = wasm.cal_free(busy.length, s.people, s.mins, s.open, s.close, weekBits(days), s.now, step, s.limit);
+    if (found <= 0) return [];
+    used = Math.max(used, found * SLOT_BYTES);
+    const view = scratchView();
+    return Array.from({ length: found }, (_, i) => {
+      const at = i * SLOT_BYTES;
+      const away: number[] = [];
+      for (let who = 0; who < s.people; who++)
+        if (view.getUint8(at + 4 + (who >> 3)) & (1 << (who & 7))) away.push(who);
+      return { from: view.getInt32(at, true), away };
+    });
+  } finally {
+    bytes().fill(0, 0, used);
+  }
+}
+
+/** Where the calendar shows something that begins, and may end, at a moment. */
+export type Moment = { day: string; days?: number; t1?: number; mins?: number };
+/** More than any room of a house keeps. What is over it is left out. */
+const MOMENTS_MAX = 4096;
+
+/**
+ * Things kept as moments (milliseconds) that touch the days from `from` to `to`, in the order in which they begin, and at
+ * most `limit` of them. Whatever lasts a day or longer is whole days; without an end it takes no time.
+ */
+export function calMoments<T>(
+  rows: readonly T[],
+  momentOf: (row: T) => readonly [start: number, end?: number],
+  from: string,
+  to: string,
+  limit = MOMENTS_MAX,
+): { row: T; at: Moment }[] {
+  const all = rows.slice(0, MOMENTS_MAX);
+  const input = scratchView();
+  all.forEach((row, i) => {
+    const [start, end = Number.NaN] = momentOf(row);
+    input.setFloat64(i * 16, start, true);
+    input.setFloat64(i * 16 + 8, end, true);
+  });
+  const count = wasm.cal_moments(all.length, dayNr(from), dayNr(to), limit);
+  // the list that it made there may have needed more memory, and then the view from before the call sees nothing
   const view = scratchView();
-  return Array.from({ length: Math.max(0, found) }, (_, i) => ({
-    from: view.getInt32(i * 8, true),
-    away: view.getInt32(i * 8 + 4, true),
-  }));
+  return Array.from({ length: Math.max(0, count) }, (_, i) => {
+    const n = (at: number) => view.getInt32(i * 16 + at, true);
+    const [day, first, length] = [dateOf(n(4)), n(8), n(12)];
+    return {
+      row: all[n(0)]!,
+      at: first < 0 ? { day, ...(length > 1 && { days: length }) } : { day, t1: first, mins: length },
+    };
+  });
 }
 
 export interface IcsEntry {

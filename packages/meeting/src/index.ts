@@ -110,6 +110,11 @@ export interface MeetCard {
   ref: string;
   title: string;
   detail?: string;
+  /** See FeedCard in the protocol package: the news row of the chat. */
+  name?: string;
+  word?: string;
+  meta?: string;
+  more?: string;
   lines?: string[];
   links: { label: string; url: string }[];
 }

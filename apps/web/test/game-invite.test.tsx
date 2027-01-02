@@ -63,7 +63,7 @@ it('asks before starting over and then sends reset once', async () => {
   const dialog = document.querySelector('[role=dialog]') as HTMLElement;
   expect(dialog.textContent).toContain('เริ่มเกมใหม่ทั้งหมด?');
   expect(dialog.textContent).toContain('ทุกคนที่นั่งอยู่ต้องตกลงก่อน');
-  expect(dialog.textContent).not.toContain('ชิปที่ลงในตานี้'); // XO has no chips
+  expect(dialog.textContent).not.toContain('เกมที่ใช้ชิป'); // XO has no chips
   const [no, yes] = [...dialog.querySelectorAll('button')];
   await act(() => no!.click());
   expect(send).not.toHaveBeenCalled();

@@ -11,8 +11,6 @@ export const GH_REPO = /^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/;
 export const GH_HOUSE_MAX = 30;
 /** Repositories one chat room listens to. */
 export const GH_ROOM_MAX = 10;
-/** Cards a chat room keeps (the newest). */
-export const GH_CARDS_KEPT = 60;
 
 const repo = v.pipe(v.string(), v.regex(GH_REPO));
 const zone = v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,15})$/));
@@ -52,6 +50,12 @@ export interface GhState {
   canConnect: boolean;
   /** Owner only: repositories the last GitHub sign-in offered that the house does not hold yet. */
   offered?: string[];
+  /** Owner only: the list was fetched from GitHub in the last ten minutes, even if it held nothing new. */
+  pulled?: true;
+  /** Owner only: where to allow more repositories on GitHub (the App's install page). */
+  install?: string;
+  /** Owner only, on a test server (E2E_FAKE_TEAM): made-up news can be posted from a chat room's settings. */
+  sample?: true;
   /** For the room asked about: what it listens to, my level, and whether I may change it. */
   room?: { ch: number; feeds: GhRoomFeed[]; level: (typeof FEED_LEVELS)[number]; manage: boolean };
 }

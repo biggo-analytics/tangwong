@@ -1,21 +1,21 @@
 import type { CalEntry, CalItem, CalReply, CalScope, Member } from '@tangwong/protocol';
 import { calRemindText, calRuleText, calWhen } from '@tangwong/protocol/calendar-words';
-import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { linkify } from '../../lib/chat-links';
-import type { HouseSession } from '../../lib/house';
+import type { HouseSession, LeaveGoal } from '../../lib/house';
 import type { NoticeTarget } from '../../lib/notices';
 import { toast } from '../../lib/store';
 import { ConfirmButton, Icon, Modal } from '../common';
+import { Line, NAMES, Off } from './Bits';
 import { act, openItem } from './data';
-import { iconOf, kindName, layerOf, whenOf } from './look';
+import { iconOf, isAway, kindName, layerOf, meets, openOf, whenOf } from './look';
 import { type Anchor, Pop } from './Pop';
 
 /** Ways from the calendar to where something lives. */
 export interface Ways {
   go: (to: NoticeTarget) => void;
   openTab: (tab: string) => void;
-  openLeave: (at: number | 'inbox' | 'form') => void;
+  openLeave: (at: LeaveGoal) => void;
   enter: (zone: string) => void;
 }
 const ANSWERS: [CalReply, string, string][] = [
@@ -24,18 +24,9 @@ const ANSWERS: [CalReply, string, string][] = [
   ['no', 'ไม่มา', 'close'],
 ];
 const SAID: Record<CalReply, string> = { yes: 'จะมา', maybe: 'อาจจะมา', no: 'ไม่มา' };
-/** Names that stand there before the rest folds away. */
-const NAMES = 6;
 /** Several changes in a row are one question here too, but a shorter pause: my own answer shows after it. */
 const AFTER_CHANGE = 80;
 
-const Line = (p: { icon: string; label: string; children: ComponentChildren }) => (
-  <div class="cal-line">
-    <Icon name={p.icon} />
-    <span class="sr-only">{p.label}</span>
-    <div>{p.children}</div>
-  </div>
-);
 /** Text of a member with its links, built as elements. */
 const Linked = ({ text }: { text: string }) => (
   <>
@@ -149,6 +140,10 @@ function Answer({ house, item }: { house: HouseSession; item: CalItem }) {
   );
 }
 
+/** The tool of a team room that an entry comes from; of its tasks the very one. */
+const teamTab = (e: CalEntry) =>
+  `team:${e.team}${e.k === 'job' ? `:${e.id.slice(e.team!.length + 1)}` : `/${e.k === 'team' ? (e.list ? 'content' : 'calendar') : e.k}`}`;
+
 /** The one way to where an entry lives. A meeting room has its own beside its name. */
 function wayOf(e: CalEntry, { go, openTab, openLeave }: Ways): [name: string, open: () => void] | null {
   const [board = 0, card = 0] = e.id.split('.').map(Number);
@@ -156,8 +151,19 @@ function wayOf(e: CalEntry, { go, openTab, openLeave }: Ways): [name: string, op
   if (e.k === 'sprint') return ['เปิดบอร์ด', () => go({ k: 'task', board, card: 0 })];
   if (e.k === 'event') return ['เปิดนัดวง', () => go({ k: 'events', id: Number(e.id) })];
   if (e.k === 'room' && !e.busy) return ['ดูการจองห้อง', () => openTab('booking')];
+  if (e.team) return ['เปิดพื้นที่ทีม', () => openTab(teamTab(e))];
+  const { req } = e;
+  if (req !== undefined) return [e.wait && !e.mine ? 'ตรวจใบลา' : 'เปิดใบลา', () => openLeave(req)];
   if (e.k === 'leave' && e.mine) return ['ดูใบลาของฉัน', () => openLeave('form')];
   return null;
+}
+
+/** What is off while an appointment or a task is on: a holiday, or somebody in it who is on leave. */
+function offOf(e: CalEntry, item: CalItem | null, rows: readonly CalEntry[]): CalEntry[] {
+  if (e.k === 'leave' || e.k === 'holiday') return [];
+  const who = item ? [item.uid, ...item.guests.filter((g) => g.answer !== 'no').map((g) => g.uid)] : (e.who ?? []);
+  const all = item?.all ?? e.all;
+  return rows.filter((x) => (x.k === 'holiday' || isAway(x, who, all)) && meets(e, x));
 }
 
 /** What one entry is about, beside it. An appointment is asked for in full; the rest says where it lives. */
@@ -167,6 +173,8 @@ export function Detail(
     e: CalEntry;
     at: Anchor;
     sheet: boolean;
+    /** Everything in the days that are shown. */
+    rows: readonly CalEntry[];
     members: Member[];
     rooms: ReadonlyMap<string, string>;
     onEdit: (item: CalItem) => void;
@@ -199,7 +207,7 @@ export function Detail(
   }, [moved, online]);
 
   const time = item?.one ?? item ?? e;
-  const zone = time.zone;
+  const zone = time.zone ?? e.team;
   const names = (e.who ?? []).map((uid) => p.members.find((m) => m.uid === uid)?.name).filter(Boolean);
   const page = `${location.origin}/h/${house.id}?cal=${e.id}`;
   const file = `/api/houses/${house.id}/cal/${e.id}${e.own ? `?own=${e.own}` : ''}`;
@@ -213,9 +221,10 @@ export function Detail(
           <h3>{time.title}</h3>
           <small>
             <Icon name={iconOf(e)} />
-            {kindName(e)}
-            {e.board && ` · ${e.board}`}
-            {e.done && ' · เสร็จแล้ว'}
+            {/* the room of a team has a line of its own */}
+            {[kindName(e), (!e.team || e.k === 'trello') && e.board, e.list, e.done && 'เสร็จแล้ว', e.wait && openOf(e)]
+              .filter(Boolean)
+              .join(' · ')}
           </small>
         </div>
         {item?.can && (
@@ -256,7 +265,7 @@ export function Detail(
         {zone && (
           <Line icon="meet" label="ห้อง">
             {p.rooms.get(zone) ?? 'ห้องประชุมที่ถูกรื้อไปแล้ว'}
-            {p.rooms.has(zone) && !e.busy && (
+            {p.rooms.has(zone) && !e.busy && (time.zone || e.k === 'team') && (
               <button type="button" class="btn sm" onClick={() => p.enter(zone)}>
                 เข้าห้อง
               </button>
@@ -268,6 +277,7 @@ export function Detail(
             <Linked text={time.place} />
           </Line>
         )}
+        <Off off={offOf(e, item, p.rows)} />
         {item?.kind === 'meet' && <People item={item} members={p.members} />}
         {!mineToKeep && names.length > 0 && (
           <Line icon="friends" label="คนที่เกี่ยวข้อง">
@@ -296,8 +306,13 @@ export function Detail(
         {mineToKeep && !item && <p class="muted">กำลังเปิด…</p>}
       </div>
       {item?.my && <Answer key={item.my} house={house} item={item} />}
+      {e.url && (
+        <a class="btn primary cal-way" href={e.url} target="_blank" rel="noopener noreferrer">
+          {e.url.startsWith('https://trello.com/') ? 'เปิดใน Trello' : 'เปิดลิงก์'}
+        </a>
+      )}
       {way && (
-        <button type="button" class="btn primary cal-way" onClick={way[1]}>
+        <button type="button" class={`btn${e.url ? '' : ' primary'} cal-way`} onClick={way[1]}>
           {way[0]}
         </button>
       )}

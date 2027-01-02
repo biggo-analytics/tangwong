@@ -1,7 +1,8 @@
 /*
  * The calendar of a house (ADR 0057): one place for whatever has a date. It keeps appointments and important dates of
- * its own, and shows the rest from where it lives: standups, booked rooms, plans to play, due cards, sprints, leave and
- * holidays. One client message `cal` with an `action`, answered under its number; everything here is additive.
+ * its own, and shows the rest from where it lives: standups, booked rooms, plans to play, due cards, sprints, leave,
+ * holidays, and what the team rooms have with a date (ADR 0058). One client message `cal` with an `action`, answered
+ * under its number; everything here is additive.
  *
  * Days are `YYYY-MM-DD` and times are minutes since midnight, all in Thai time. The days of something that repeats are
  * computed in Rust (`calendar/repeat.rs`), in the Worker and in the browser alike.
@@ -44,7 +45,10 @@ export type CalUnit = (typeof CAL_UNITS)[number];
 export const CAL_OFFS = ['keep', 'skip', 'before', 'after'] as const;
 export type CalOff = (typeof CAL_OFFS)[number];
 
-/** What the calendar shows. The first two are its own; the rest live elsewhere in the house. */
+/**
+ * What the calendar shows. The first two are its own; the rest live elsewhere in the house. The last three are from the
+ * team rooms: a card of their Trello board, an appointment (or something to publish), and a task with a day.
+ */
 export const CAL_KINDS = [
   'meet',
   'day',
@@ -57,8 +61,17 @@ export const CAL_KINDS = [
   'sprint',
   'leave',
   'holiday',
+  'trello',
+  'team',
+  'job',
 ] as const;
 export type CalKind = (typeof CAL_KINDS)[number];
+/**
+ * What came after the first calendar (ADR 0058). A page names those that it can show, and the house leaves out the rest:
+ * an older page stops at a kind that it does not know. `ask` is leave that still waits for an answer.
+ */
+export const CAL_ALSO = ['trello', 'team', 'job', 'ask'] as const;
+export type CalAlso = (typeof CAL_ALSO)[number];
 export const CAL_VIEWS = ['month', 'week', 'day', 'list'] as const;
 export type CalViewName = (typeof CAL_VIEWS)[number];
 /** How the leave of others shows: not at all, only that they are away, or with the type. Never with a reason. */
@@ -116,7 +129,13 @@ const draft = {
 };
 
 export const CalActionSchema = v.variant('op', [
-  v.strictObject({ op: v.literal('view'), from: day, to: day }),
+  v.strictObject({
+    op: v.literal('view'),
+    from: day,
+    to: day,
+    /** Of `CAL_ALSO`, what this page can show. A house that is older than the page passes over what it does not know. */
+    also: v.optional(v.pipe(v.array(v.pipe(v.string(), v.maxLength(16))), v.maxLength(32))),
+  }),
   /** One item, and with `own` that time of a repeating one. */
   v.strictObject({ op: v.literal('open'), id, own: v.optional(day) }),
   v.strictObject({ op: v.literal('new'), ...draft }),
@@ -193,7 +212,36 @@ export interface CalEntry {
   closed?: boolean;
   /** Its title is kept back: only that the room is taken. */
   busy?: boolean;
+  // Added later (ADR 0058).
+  /** Leave: the number of the request, for whoever may open it. */
+  req?: number;
+  /** Leave that nobody has agreed to yet. When it is not mine, it waits for me. `back`: sent back to be changed. */
+  wait?: boolean | 'back';
+  /** A page somewhere else: the card on Trello, or the link of an appointment. */
+  url?: string;
+  /** The list of its board that a card is in. */
+  list?: string;
+  /** The room whose team it belongs to. */
+  team?: string;
 }
+
+/** Somebody on leave, as the one who is told may know it: never why (ADR 0058). */
+export interface CalAway {
+  uid: string;
+  /** The parts of the day in minutes of it. Left out: the whole day. */
+  at?: [from: number, to: number][];
+  /** What kind of leave. */
+  type?: string;
+}
+/** A day on which the house is closed or somebody is on leave. */
+export interface CalOffDay {
+  day: string;
+  /** Closed: the name of the holiday. */
+  off?: string;
+  away?: CalAway[];
+}
+/** How far ahead an open page knows the days off: one that stays open goes on to the next day by itself. */
+export const CAL_OFF_DAYS = 8;
 
 export interface CalCfg {
   leave: CalLeave;
@@ -312,4 +360,6 @@ export type CalServerMsg =
   | ({ v: 1; t: 'cal'; req: number } & CalAnswer)
   /** Something in the calendar changed: whoever shows it asks again. */
   | { v: 1; t: 'cal.moved' }
+  /** Of today and the days after it those on which something is off. On connecting, and whenever it changes. */
+  | { v: 1; t: 'cal.off'; days: CalOffDay[] }
   | { v: 1; t: 'cal.notices'; items: CalNotice[]; unread: number };

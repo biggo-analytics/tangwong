@@ -116,6 +116,9 @@ export class LocalMedia {
   readonly loud = computed(() => this.level.value > 0.08);
   readonly micDevice = signal<string>(storeGet('tw-mic', ''));
   readonly camDevice = signal<string>(storeGet('tw-cam', ''));
+  /** Which way the camera we last flipped to looks, for browsers whose track does not say. */
+  private facing: 'user' | 'environment' = 'user';
+  private switching = false;
   /** ปิด / ปกติ / แรง (see noise-level.ts). */
   readonly noiseLevel = signal<NoiseLevel>(loadNoiseLevel());
   readonly pushToTalk = signal<boolean>(storeGet('tw-ptt', false));
@@ -435,29 +438,96 @@ export class LocalMedia {
     if (!this.supported) return toast('ใช้กล้องไม่ได้ ลองเปิดเว็บผ่าน HTTPS');
     try {
       const reduced = this.reduced;
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          deviceId: this.camDevice.value ? { exact: this.camDevice.value } : undefined,
-          ...videoConstraints(false, reduced),
-        },
-      });
-      if (lease !== this.camLease) {
-        for (const track of stream.getVideoTracks()) track.stop();
-        return;
+      const id = this.camDevice.value;
+      let stream: MediaStream;
+      try {
+        stream = await this.askCam(id ? { deviceId: { exact: id } } : {}, reduced);
+      } catch (e) {
+        // the chosen camera is gone (unplugged, or a phone that renamed its cameras): use the device's own
+        const name = e instanceof DOMException ? e.name : '';
+        if (lease !== this.camLease || !id || (name !== 'OverconstrainedError' && name !== 'NotFoundError')) throw e;
+        stream = await this.askCam({}, reduced);
       }
-      this.camTrack?.stop();
-      this.camTrack = stream.getVideoTracks()[0] ?? null;
-      if (reduced !== this.reduced) this.tune(this.camTrack, false);
-      const track = this.camTrack;
-      track?.addEventListener('ended', () => {
-        if (this.camTrack === track) void this.setCam(false);
-      });
-      this.setLive('cam', !!this.camTrack);
-      this.camStream.value = stream;
-      this.onTracks?.();
+      this.adoptCam(stream, lease, reduced);
     } catch (e) {
       if (lease === this.camLease) toast(explain(e, 'กล้อง'));
     }
+  }
+
+  private askCam(which: MediaTrackConstraints, reduced: boolean) {
+    return navigator.mediaDevices.getUserMedia({ video: { ...which, ...videoConstraints(false, reduced) } });
+  }
+
+  /** Send this capture from now on, unless the camera was switched off or asked for again meanwhile. */
+  private adoptCam(stream: MediaStream, lease: number, reduced: boolean): boolean {
+    if (lease !== this.camLease) {
+      for (const track of stream.getVideoTracks()) track.stop();
+      return false;
+    }
+    this.camTrack?.stop();
+    this.camTrack = stream.getVideoTracks()[0] ?? null;
+    if (reduced !== this.reduced) this.tune(this.camTrack, false);
+    const track = this.camTrack;
+    track?.addEventListener('ended', () => {
+      if (this.camTrack === track) void this.setCam(false);
+    });
+    this.setLive('cam', !!this.camTrack);
+    this.camStream.value = stream;
+    this.onTracks?.();
+    return true;
+  }
+
+  /** The id of the camera in use, or '' when the browser does not say. */
+  get camId() {
+    return this.camTrack?.getSettings?.().deviceId ?? '';
+  }
+
+  /**
+   * Another camera in place of the live one. The old capture stops first: many phones cannot hold two cameras open.
+   * The links keep the old sender until the new track replaces it, so the call goes on. A camera that will not open
+   * brings the previous one back.
+   */
+  private async switchCam(which: MediaTrackConstraints): Promise<boolean> {
+    if (this.switching) return false;
+    this.switching = true;
+    const back = this.camId;
+    const lease = ++this.camLease;
+    const reduced = this.reduced;
+    try {
+      this.camTrack?.stop();
+      try {
+        return this.adoptCam(await this.askCam(which, reduced), lease, reduced);
+      } catch {
+        if (lease !== this.camLease) return false;
+        toast('สลับกล้องไม่สำเร็จ');
+        try {
+          this.adoptCam(await this.askCam(back ? { deviceId: { exact: back } } : {}, reduced), lease, reduced);
+        } catch (e) {
+          if (lease === this.camLease) {
+            toast(explain(e, 'กล้อง'));
+            void this.setCam(false);
+          }
+        }
+        return false;
+      }
+    } finally {
+      this.switching = false;
+    }
+  }
+
+  private keepCam(id: string) {
+    this.camDevice.value = id;
+    storeSet('tw-cam', id);
+  }
+
+  /** Front to back and back again, on a phone or tablet. */
+  async flipCam() {
+    if (!this.cam.peek()) return;
+    const now = this.camTrack?.getSettings?.().facingMode ?? this.facing;
+    const next = now === 'environment' ? 'user' : 'environment';
+    if (!(await this.switchCam({ facingMode: { exact: next } }))) return;
+    this.facing = next;
+    this.keepCam(this.camId);
   }
 
   async setShare(on: boolean) {
@@ -751,9 +821,8 @@ export class LocalMedia {
   }
 
   async chooseCam(id: string) {
-    this.camDevice.value = id;
-    storeSet('tw-cam', id);
-    if (this.cam.value) await this.setCam(true);
+    if (this.cam.peek() && !(await this.switchCam(id ? { deviceId: { exact: id } } : {}))) return;
+    this.keepCam(id);
   }
 
   async devices(): Promise<MediaDeviceInfo[]> {

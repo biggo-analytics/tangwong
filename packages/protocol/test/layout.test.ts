@@ -14,6 +14,7 @@ import {
   isPrivateZone,
   type Layout,
   LEGACY,
+  onPlot,
   planWalls,
   roomFloor,
   roomZone,
@@ -39,6 +40,16 @@ function solidTiles(d: ReturnType<typeof derive>): Set<string> {
 }
 
 describe('land', () => {
+  it('counts painted tiles up to the last row and column, excluding the built-in house', () => {
+    const l = layout({ land: [plot(1, -3, 1, 3, 2), plot(2, 59, 0, 2, 2)] });
+    expect(onPlot(l, -3, 1)).toBe(true);
+    expect(onPlot(l, -1, 2)).toBe(true);
+    expect(onPlot(l, 0, 2)).toBe(false);
+    expect(onPlot(l, -1, 3)).toBe(false);
+    expect(onPlot(l, -4, 1)).toBe(false);
+    expect(onPlot(l, -3, 0)).toBe(false);
+    expect(onPlot(l, 60, 1)).toBe(true);
+  });
   it('takes any rectangle (2 × 2 and up) that touches the first house, in every direction (negative too)', () => {
     expect(checkLand(layout(), { x: 59, y: 0, w: 8, h: 8 }).ok).toBe(true);
     expect(checkLand(layout(), { x: -8, y: 4, w: 8, h: 8 }).ok).toBe(true);

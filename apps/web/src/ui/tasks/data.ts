@@ -24,6 +24,7 @@ import {
 import { dayOf, daysBetween, dueAt, stageOf, TK_REPEATS } from '@tangwong/protocol/task-logic';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../lib/api';
+import type { HouseSession } from '../../lib/house';
 import { TASK_HELPERS } from '../../lib/task-notices';
 import type { TaskStore, TkBoardState, TkDetail } from '../../lib/tasks';
 import { byPos } from '../../lib/tasks';
@@ -51,13 +52,17 @@ const current = signal<TaskStore | null>(null);
 export let ME = '';
 /** The people of the house (uid and name), for names and pickers. */
 export const roster = signal<{ uid: string; name: string }[]>([]);
-export function bind(store: TaskStore, uid: string, people: { uid: string; name: string }[]) {
+let H: HouseSession | undefined;
+export function bind(store: TaskStore, uid: string, people: { uid: string; name: string }[], house?: HouseSession) {
   S = store;
+  H = house;
   if (current.peek() !== store) current.value = store;
   ME = uid;
   roster.value = people;
 }
 export const tk = (): TaskStore => S as TaskStore;
+/** The house that the boards are in, for what its calendar knows. */
+export const home = (): HouseSession => H as HouseSession;
 /** Names of people who left the house but whose words stay in the open card or in the board's history. */
 const former = computed(() => {
   const t = current.value;

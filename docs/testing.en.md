@@ -153,7 +153,7 @@ of 2026-12-31; the config files are the source of truth.
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (all 12 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
 | `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 96    | 95        | 92         | 85       |
-| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 45    | 38        | 45         | 34       |
+| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 63    | 53        | 62         | 52       |
 
 - The Worker and web thresholds sit close to today's numbers so that coverage can only go up. Raise them when coverage
   rises.
@@ -486,6 +486,8 @@ checks. It uses the browser median for new and renamed files. Shards 1–6 run C
 WebKit's page process can crash while a page that has just redrawn a picture closes. The WebKit shards therefore save no core dumps: writing one kept the disk busy for half a minute, and the tests after it ran out of time.
 Local `pnpm e2e` still builds and runs both browsers by default.
 
+The [timing sample](https://github.com/biggo-analytics/tangwong/actions/runs/53255267334) covers 200 specs in six successful runs. To refresh it after the suite grows, sum the passed Playwright test times in milliseconds per file and browser after the standard shard starts. Take the median across runs. Keep a zero for conditional files and measure the five extra steps separately. Compare job execution times separately from time waiting for a runner.
+
 Running all 16 shards at once requires 16 available runners in addition to the other CI jobs. Each shard repeats setup
 and build work, which can increase total runner minutes. If capacity is limited, some shards wait in the queue.
 
@@ -493,12 +495,12 @@ and build work, which can increase total runner minutes. If capacity is limited,
 
 The [PWA test](../apps/web/scripts/pwa.test.mjs) adds up the JS and CSS of each part after gzip and fails when a part is over
 its limit. Measure with **Node 22**, as CI does: the test uses the zlib built into Node, and another version can give another
-size for the same files. These are the limits of 2027-01-01. The test is the source of truth.
+size for the same files. These are the limits of 2027-01-02. The test is the source of truth.
 
 | Part of the web client                                    | Limit (KiB, gzip) |
 | --------------------------------------------------------- | ----------------- |
-| First page                                                | 180               |
-| Everything a player may download, without the parts below | 726               |
+| First page                                                | 182               |
+| Everything a player may download, without the parts below | 743               |
 | Lists of the furniture packs                              | 120               |
 | 3D office                                                 | 52                |
 | Team workspace                                            | 48                |
@@ -516,6 +518,7 @@ size for the same files. These are the limits of 2027-01-01. The test is the sou
 | Transcript export                                         | 2                 |
 | Calendar: page                                            | 20                |
 | Calendar: forms                                           | 9                 |
+| Signs of holidays and leave                               | 2                 |
 | Moving things by hand, for board views and the calendar   | 3                 |
 | Leave requests                                            | 24                |
 | House festivals                                           | 22                |
@@ -544,7 +547,7 @@ Some files have a limit of their own:
 | Wasm modules of the browser | 48 KiB for the world, 40 KiB for audio, 48 KiB for the dummy hint, 28 KiB for the calendar |
 | Microphone processor        | Under 4,096 bytes                                                                          |
 
-- The team workspace itself also counts towards the 737 KiB. Only its four management parts have the extra 18 KiB.
+- The team workspace itself also counts towards the 743 KiB. Only its four management parts have the extra 18 KiB.
 - Every part except the first page and the player's total must stay out of the first HTML and of the list that the service
   worker loads in advance.
 - When a limit has to go up, change it in the same pull request and write the reason and the day beside the number

@@ -1,5 +1,6 @@
 import {
   CAL_AHEAD_DAYS,
+  CAL_ALSO,
   CAL_BACK_DAYS,
   CAL_FREE_DAYS,
   CAL_ITEMS_MAX,
@@ -12,6 +13,7 @@ import {
   CAL_VIEWS,
   CAL_WHOLE_DAY_START,
   type CalAction,
+  type CalAlso,
   type CalAnswer,
   type CalBusy,
   type CalCfg,
@@ -29,13 +31,13 @@ import {
   GAME_LABELS,
   type HouseEvent,
   type LvHoliday,
-  type LvPart,
   type OfficeBooking,
   type Perm,
   type SpaceClientMsg,
   type SpaceServerMsg,
 } from '@tangwong/protocol';
 import { thHolidayShort } from '@tangwong/protocol/holidays';
+import { clockSpan, type OffRow, offDays, offUntil } from './calendar-off';
 import {
   calClash,
   calDates,
@@ -45,34 +47,35 @@ import {
   dateOf,
   dayNr,
   type IcsEntry,
+  msOf,
   type Span,
+  thaiMinutes,
 } from './calendar-rust';
 import { taskEntries } from './calendar-tasks';
-import { type CalFacts, calMail, calText, morning } from './calendar-words';
+import {
+  openTo,
+  type TeamBusy,
+  type TeamRoom,
+  type TeamScope,
+  teamBusy,
+  teamEntries,
+  teamRooms,
+} from './calendar-team';
+import { type CalFacts, calMail, calText, isDue, morning } from './calendar-words';
 import type { HouseDraft } from './house-mail';
+import type { LeaveSpan } from './leave';
 import { type WorkDays, workDays } from './leave-rust';
 import { WorkBudget } from './space-rate';
 
 /*
  * The calendar of a house (ADR 0057): its appointments and important dates in SpaceDO's SQLite, and one view of
  * everything in the house that has a date, with only a small host interface into SpaceDO. Nothing is copied into the
- * calendar: standups, booked rooms, plans, cards, leave and holidays are read where they live, with their own rules about
- * who may see them. The days of a repeating item, free times and clashes are computed in Rust (`calendar-rust.ts`); the
- * words are in `calendar-words.ts`.
+ * calendar: standups, booked rooms, plans, cards, leave, holidays and what the team rooms have (ADR 0058) are read where
+ * they live, with their own rules about who may see them. The days of a repeating item, free times and clashes are
+ * computed in Rust (`calendar-rust.ts`); the words are in `calendar-words.ts`.
  */
 
 export type CalendarMsg = Extract<SpaceClientMsg, { t: 'cal' }>;
-
-/** Approved leave, without its reason. */
-export interface AwaySpan {
-  uid: string;
-  type: string;
-  from: string;
-  to: string;
-  part: LvPart;
-  t1: string;
-  t2: string;
-}
 
 export interface CalendarHost {
   sql: SqlStorage;
@@ -102,8 +105,15 @@ export interface CalendarHost {
   plans(from: number, to: number): readonly HouseEvent[];
   /** The weekdays the house works, and its holidays in order. */
   days(): { week: number[]; holidays: LvHoliday[] };
-  /** Approved leave in a range of days; with a viewer only what the rules of leave show to that person. */
-  leave(from: string, to: string, viewer?: string): AwaySpan[];
+  /**
+   * Approved leave in a range of days. What the viewer may open has its number, and with `only` the rest is left out.
+   */
+  leave(from: string, to: string, viewer?: string, only?: boolean): LeaveSpan[];
+  /** Leave that nobody has agreed to yet: what this person asked for, and what waits for their answer. */
+  asked(from: string, to: string, uid: string): LeaveSpan[];
+  teams(): TeamScope;
+  /** This person looks at the calendar: the Trello boards it shows are read again when that was a while ago. */
+  boards(uid: string): void;
   /** The address of somebody's calendar for other programs, or its path below that of the site. */
   feed(secret: string): string;
 }
@@ -174,12 +184,11 @@ const BELLS_BURST = 2000;
 const BELLS_PER_SECOND = 20;
 const NO_MOVES: Moves = new Map();
 const NOBODY: People = { invited: [], answers: new Map() };
+/** For the list of the day and other calendars: everything but leave that nobody has agreed to. */
+const SETTLED: ReadonlySet<CalAlso> = new Set(CAL_ALSO.filter((kind) => kind !== 'ask'));
 
 const no = (code: CalNo, more: { day?: string; what?: string } = {}): No => ({ is: 'no', no: code, ...more });
-/** Minutes since 1970 in Thai time, as the kernels count them. */
-const thaiMinutes = (at: number) => Math.floor((at + THAI) / MINUTE);
 const thaiDate = (at: number) => new Date(at + THAI).toISOString().slice(0, 10);
-const msOf = (day: string, mins: number) => (dayNr(day) * DAY_MINS + mins) * MINUTE - THAI;
 const clockMins = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 function spanOf(t: CalTime): Span {
@@ -192,6 +201,8 @@ const lastDay = (t: CalTime) => dateOf(Math.floor((spanOf(t)[1] - 1) / DAY_MINS)
 const startOf = (t: CalTime) => msOf(t.day, t.t1 ?? CAL_WHOLE_DAY_START);
 const sameTime = (a: CalTime, b: CalTime) =>
   a.day === b.day && a.t1 === b.t1 && (a.days ?? 1) === (b.days ?? 1) && (a.mins ?? 0) === (b.mins ?? 0);
+/** Who may know of leave in this room. */
+const roomKey = (room: TeamRoom) => [[...room.people], [...room.admins]];
 
 export class HouseCalendar {
   /** One change to an appointment of the whole house rings the bell of every member, so bells are counted, not messages. */
@@ -469,23 +480,45 @@ export class HouseCalendar {
     });
   }
 
-  private leaveEntries(uid: string, from: string, to: string, show: CalLeave): CalEntry[] {
-    // a house that keeps leave out of the calendar still shows it to those who read it anyway
-    return this.h.leave(from, to, show === 'none' ? uid : undefined).map((l): CalEntry => {
+  private leaveEntries(uid: string, from: string, to: string, show: CalLeave, asked: boolean): CalEntry[] {
+    const rows = [
+      // a house that keeps leave out of the calendar still shows it to those who read it anyway
+      ...this.h.leave(from, to, uid, show === 'none'),
+      ...(asked ? this.h.asked(from, to, uid) : []),
+    ];
+    return rows.map((l): CalEntry => {
       const own = l.uid === uid;
-      const what = show === 'type' || own ? l.type : 'ลา';
+      // whoever has to answer a request reads in it what it is for
+      const what = show === 'type' || own || l.wait ? l.type : 'ลา';
       const half = l.from === l.to ? { full: '', hours: '', am: ' ครึ่งเช้า', pm: ' ครึ่งบ่าย' }[l.part] : '';
+      // somebody can leave twice on one day
+      const again = { full: '', am: '', pm: ' pm', hours: ` ${l.t1}` }[l.part];
       return {
         k: 'leave',
-        id: `${l.uid} ${l.from}`,
-        title: `${this.nameOf(l.uid)} ${what}${half}`,
+        id: `${l.uid} ${l.from}${again}`,
+        title: `${this.nameOf(l.uid)} ${l.wait ? 'ขอ' : ''}${what}${half}`,
         day: l.from,
         ...(l.part === 'hours'
           ? { t1: clockMins(l.t1), mins: clockMins(l.t2) - clockMins(l.t1) }
           : l.from !== l.to && { days: dayNr(l.to) - dayNr(l.from) + 1 }),
         uid: l.uid,
         ...(own && { mine: true }),
+        ...(l.req !== undefined && { req: l.req }),
+        ...(l.wait && { wait: l.wait }),
       };
+    });
+  }
+
+  /** What the team rooms have, with the cards of their Trello boards (ADR 0058). */
+  private teamEntries(uid: string, from: string, to: string, show: CalLeave, also: ReadonlySet<CalAlso>): CalEntry[] {
+    const teams = this.h.teams();
+    const now = this.h.now();
+    const rooms = openTo(teamRooms(this.sql, teams, now), uid, teams);
+    if (!rooms.length) return [];
+    const name = (who: string) => this.h.member(who)?.name;
+    return teamEntries(this.sql, rooms, teams.stamp, {
+      ...{ uid, from, to, show, also, now, name },
+      limit: CAL_ROWS_MAX,
     });
   }
 
@@ -495,14 +528,25 @@ export class HouseCalendar {
       .map((h) => ({ k: 'holiday', id: h.day, title: thHolidayShort(h.day, h.name), day: h.day }));
   }
 
-  /** Everything that one person sees between two days, in the order of the clock. `mine`: of the boards only their own. */
-  private entries(uid: string, from: string, to: string, leave: CalLeave, mine = false): CalEntry[] {
+  /**
+   * Everything that one person sees between two days, in the order of the clock. `also`: what the page can show of the
+   * kinds that came later. `mine`: of the boards only their own.
+   */
+  private entries(
+    uid: string,
+    from: string,
+    to: string,
+    leave: CalLeave,
+    also: ReadonlySet<CalAlso>,
+    mine = false,
+  ): CalEntry[] {
     const { holidays } = this.h.days();
     const off = new Set(holidays.map((h) => h.day));
     const rows = [
       ...this.holidayEntries(from, to, holidays),
       ...this.itemEntries(uid, from, to),
-      ...this.leaveEntries(uid, from, to, leave),
+      ...this.leaveEntries(uid, from, to, leave, also.has('ask')),
+      ...this.teamEntries(uid, from, to, leave, also),
       ...this.dailyEntries(from, to, off),
       ...this.bookingEntries(uid, from, to),
       ...this.planEntries(uid, from, to),
@@ -518,10 +562,10 @@ export class HouseCalendar {
     );
   }
 
-  private view(uid: string, from: string, to: string): CalAnswer {
+  private view(uid: string, { from, to, also = [] }: Extract<CalAction, { op: 'view' }>): CalAnswer {
     if (to < from || dayNr(to) - dayNr(from) >= CAL_VIEW_DAYS) return no('bad');
     const cfg = this.cfg();
-    const rows = this.entries(uid, from, to, cfg.leave);
+    const rows = this.entries(uid, from, to, cfg.leave, new Set(CAL_ALSO.filter((kind) => also.includes(kind))));
     const cut = rows.length > CAL_ROWS_MAX;
     return {
       is: 'view',
@@ -1089,6 +1133,15 @@ export class HouseCalendar {
           : [from + (l.part === 'pm' ? 780 : 0), to + (l.part === 'am' ? 720 : DAY_MINS)];
       put(l.uid, span, cfg.leave === 'none' && l.uid !== uid ? {} : { leave: true });
     }
+    const teams = this.h.teams();
+    const theirs = teamRooms(this.sql, teams, this.h.now());
+    const open = new Set(openTo(theirs, uid, teams));
+    for (const t of teamBusy(this.sql, theirs, first, a.to)) {
+      const span: Span = [thaiMinutes(t.start), thaiMinutes(t.end)];
+      const title = open.has(t.room) && t.title;
+      for (const who of t.uids)
+        put(who, span, title ? { title } : this.knowsLeave(t, uid, cfg.leave) ? { leave: true } : {});
+    }
     const all = Array.from({ length }, (_, i) => i);
     const off = new Set(work.holidays);
     const working = all.filter((i) => work.week & (1 << ((base + i + 4) % 7)) && !off.has(base + i));
@@ -1106,10 +1159,10 @@ export class HouseCalendar {
     });
     return {
       is: 'free',
-      slots: found.map(({ from }) => ({
+      slots: found.map(({ from, away }) => ({
         day: dateOf(base + Math.floor(from / DAY_MINS)),
         t1: from % DAY_MINS,
-        away: uids.filter((_, i) => busy.some((b) => b.who === i && b.span[0] < from + a.mins && from < b.span[1])),
+        away: away.map((i) => uids[i]!),
       })),
       busy: busy
         .filter((b) => b.span[1] > 0 && b.span[0] < length * DAY_MINS)
@@ -1126,6 +1179,65 @@ export class HouseCalendar {
         }),
       days: working.map((i) => dateOf(base + i)),
     };
+  }
+
+  // ── who is away ───────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Whether this person may know of leave that was agreed to in a team room. */
+  private knowsLeave({ room, uids, title }: TeamBusy, uid: string, show: CalLeave): boolean {
+    if (title !== undefined) return false;
+    return uids.includes(uid) || room.admins.has(uid) || (show !== 'none' && room.people.has(uid));
+  }
+
+  /** What people are told of the days off, from the same look at the house for all of them. */
+  private offTeller(): { key: string; tell: (uid: string) => SpaceServerMsg } {
+    const today = this.today();
+    const last = offUntil(today);
+    const { leave: show } = this.cfg();
+    const { week, holidays } = this.h.days();
+    const near = holidays.filter((h) => h.day >= today && h.day <= last);
+    const all = show === 'none' ? [] : this.h.leave(today, last);
+    const teams = this.h.teams();
+    const rooms = teamRooms(this.sql, teams, this.h.now());
+    const theirs = teamBusy(this.sql, rooms, today, last).filter((t) => t.title === undefined);
+    const work = workDays(
+      week,
+      near.map((h) => h.day),
+    );
+    const row = (l: LeaveSpan, uid: string): OffRow => ({
+      uid: l.uid,
+      span: l,
+      ...((show === 'type' || l.uid === uid) && { type: l.type }),
+    });
+    return {
+      key: JSON.stringify([today, show, week, near, all, theirs.map((t) => [t.uids, t.start, t.end, roomKey(t.room)])]),
+      tell: (uid) => {
+        const rows = [
+          ...(show === 'none' ? this.h.leave(today, last, uid, true) : all).map((l) => row(l, uid)),
+          ...theirs
+            .filter((t) => this.knowsLeave(t, uid, show))
+            .flatMap((t) => t.uids.map((who): OffRow => ({ uid: who, span: clockSpan(t.start, t.end) }))),
+        ].filter((r) => this.h.member(r.uid));
+        return { v: 1, t: 'cal.off', days: offDays(rows, today, work, near) };
+      },
+    };
+  }
+  /** What everybody was told last, so that nobody hears the same again. */
+  private told?: string;
+  /** Leave, a holiday or who may see them may have changed: tell the open pages when it did. */
+  offChanged() {
+    const peers = this.h.peers();
+    if (!peers.length) return;
+    const { key, tell } = this.offTeller();
+    // where leave is kept to those who may read it, that depends on more than what is in the key
+    if (key === this.told && this.cfg().leave !== 'none') return;
+    this.told = key;
+    const said = new Map<string, SpaceServerMsg>();
+    for (const { ws, uid } of peers) {
+      const msg = said.get(uid) ?? tell(uid);
+      said.set(uid, msg);
+      this.h.send(ws, msg);
+    }
   }
 
   // ── telling people ────────────────────────────────────────────────────────────────────────────────────────
@@ -1234,7 +1346,11 @@ export class HouseCalendar {
   handle(ws: WebSocket, uid: string, m: CalendarMsg) {
     if (!this.h.member(uid)) return;
     const a = m.action;
-    if (a.op === 'notices') return this.h.send(ws, this.notices(uid));
+    if (a.op === 'notices') {
+      // every page asks for these first of all, and it shows who is away without opening the calendar
+      this.h.send(ws, this.notices(uid));
+      return this.h.send(ws, this.offTeller().tell(uid));
+    }
     if (a.op === 'read') {
       this.sql.exec('UPDATE cal_notice SET read = 1 WHERE uid = ?', uid);
       return this.sendNotices(uid);
@@ -1248,12 +1364,13 @@ export class HouseCalendar {
     // an open item too: it is asked for before the days are, and a change between the two must not be missed
     if (a.op === 'view' || a.op === 'open') this.h.subscribe(ws);
     this.h.send(ws, { v: 1, t: 'cal', req: m.req, ...this.run(uid, a) });
+    if (a.op === 'view' && a.also?.includes('trello')) this.h.boards(uid);
   }
 
   private run(uid: string, a: Exclude<CalAction, { op: 'notices' | 'read' }>): CalAnswer {
     switch (a.op) {
       case 'view':
-        return this.view(uid, a.from, a.to);
+        return this.view(uid, a);
       case 'open':
         return this.open(uid, a.id, a.own);
       case 'new': {
@@ -1281,6 +1398,7 @@ export class HouseCalendar {
     const { op: _op, ...cfg } = a;
     this.setKv('cal:cfg', JSON.stringify(cfg satisfies CalCfg));
     this.h.moved();
+    this.offChanged();
     return this.me(uid);
   }
 
@@ -1376,6 +1494,7 @@ export class HouseCalendar {
     });
     this.h.wake();
     this.h.moved();
+    this.offChanged();
   }
 
   /** Half past seven in the morning of the next day the house works. */
@@ -1386,6 +1505,16 @@ export class HouseCalendar {
     const daily: CalRule = { unit: 'day', every: 1, off: 'skip' };
     const next = calDates(from, daily, this.work(), from, from + 60, 1)[0];
     return msOf(dateOf(next ? next[0] : from + 60), MORNING_MINS);
+  }
+
+  /** Whose list of the day goes out with the next `tick`: what it reads elsewhere can be fetched before. */
+  morningFor(now: number): string[] {
+    const at = Number(this.kv('cal:morning') ?? 0);
+    if (!at || at > now) return [];
+    return this.sql
+      .exec<{ uid: string }>('SELECT uid FROM cal_mornings')
+      .toArray()
+      .map((row) => row.uid);
   }
 
   tick() {
@@ -1413,7 +1542,7 @@ export class HouseCalendar {
     const { leave } = this.cfg();
     for (const { uid } of uids) {
       if (!this.h.member(uid)) continue;
-      const all = this.entries(uid, today, today, leave, true);
+      const all = this.entries(uid, today, today, leave, SETTLED, true);
       const list = morning(
         all.filter((e) => e.mine || e.k === 'day' || (e.k === 'meet' && e.my === 'ask')),
         today,
@@ -1455,19 +1584,26 @@ export class HouseCalendar {
       changed: this.h.now(),
       title: e.my === 'ask' ? `${e.title} (ยังไม่ตอบ)` : e.title,
       ...(place && { place }),
-      ...(e.board && { about: `บอร์ด ${e.board}` }),
-      url: `${site}/h/${house}?${query ?? 'cal=today'}`,
-      ...(['holiday', 'day', 'card', 'check'].includes(e.k) && { free: true }),
+      ...(e.board && { about: `บอร์ด ${e.board}${e.list ? ` · ${e.list}` : ''}` }),
+      ...(e.k === 'team' && e.url && { about: e.url }),
+      url: e.k === 'trello' && e.url ? e.url : `${site}/h/${house}?${query ?? 'cal=today'}`,
+      ...((e.k === 'holiday' || e.k === 'day' || isDue(e)) && { free: true }),
     };
+  }
+  /** Who knows this secret address, if it is one. */
+  feedOf(secret: string): string | undefined {
+    const uid = this.sql.exec<{ uid: string }>('SELECT uid FROM cal_feeds WHERE secret = ?', secret).toArray()[0]?.uid;
+    return uid && this.h.member(uid) ? uid : undefined;
   }
 
   /** What one person has to do with, for the program that knows their secret address. Nobody else's leave is in it. */
   feed(secret: string, site: string, house: { id: string; name: string }): string | null {
-    const uid = this.sql.exec<{ uid: string }>('SELECT uid FROM cal_feeds WHERE secret = ?', secret).toArray()[0]?.uid;
-    if (!uid || !this.h.member(uid)) return null;
+    const uid = this.feedOf(secret);
+    if (!uid) return null;
     const today = dayNr(this.today());
     const rooms = this.rooms();
-    const rows = this.entries(uid, dateOf(today - FEED_BACK), dateOf(today + FEED_AHEAD), 'none', true).filter((e) =>
+    const [from, to] = [dateOf(today - FEED_BACK), dateOf(today + FEED_AHEAD)];
+    const rows = this.entries(uid, from, to, 'none', SETTLED, true).filter((e) =>
       e.k === 'leave' ? e.uid === uid : e.k === 'holiday' || e.k === 'day' || e.mine || e.my === 'ask',
     );
     return calIcs(
@@ -1535,5 +1671,6 @@ export class HouseCalendar {
     });
     if (lost.length || mine.length) this.h.wake();
     this.h.moved();
+    this.offChanged();
   }
 }

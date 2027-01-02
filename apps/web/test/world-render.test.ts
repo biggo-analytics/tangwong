@@ -199,6 +199,36 @@ function press(canvas: HTMLCanvasElement, type: string, x: number, y: number, id
   );
 }
 
+it('discards pending land when switching tools and keeps the brush size separate from the box', () => {
+  const { world, canvas } = phone();
+  const tap = () => {
+    press(canvas, 'pointerdown', 180, 400);
+    press(canvas, 'pointerup', 180, 400);
+  };
+  world.setBuildMode(true);
+  world.setBuildTool('land');
+  world.setBrushSize(3);
+  tap();
+  tap();
+  expect(world.paintCount.value).toBe(9);
+  expect(world.ghost.value).toMatchObject({ action: 'add', pinned: true, rect: { w: 3, h: 3 } });
+
+  world.setLandMode('box');
+  expect(world.paintCount.value).toBe(0);
+  expect(world.ghost.value).toBeNull();
+  tap();
+  expect(world.paintCount.value).toBe(1);
+
+  world.setLandMode('erase');
+  tap();
+  // The built-in house is not a plot that can be erased.
+  expect(world.paintCount.value).toBe(0);
+  expect(world.confirmGhost()).toBe(false);
+  world.setLandMode('brush');
+  tap();
+  expect(world.paintCount.value).toBe(9);
+});
+
 it('a short tap on the floor still walks and does not free the camera', () => {
   const { world, canvas, frame } = phone();
   expect(world.looking.value).toBe(false);

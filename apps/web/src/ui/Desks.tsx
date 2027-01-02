@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { DECOR_BY_ID, decorPic, loadDecor } from '../art/decor';
 import type { HouseSession } from '../lib/house';
 import type { World } from '../world/engine';
-import { ConfirmButton, Icon, useOutsideClose } from './common';
+import { ConfirmButton, Icon, OffMark, useOutsideClose } from './common';
 import { DupDelButtons } from './DecorBars';
 import { MapCard } from './MapCard';
 import { NoteText, noteText } from './NoteText';
@@ -205,6 +205,7 @@ export function DeskCard(props: {
       <div class="rc-line dc-h">
         <b>โต๊ะที่ {no}</b>
         {chip}
+        <OffMark house={house} uid={owner} />
         {staff && !mine && owner && <span class="chip amb">ผู้ดูแล</span>}
         <button type="button" class="dc-x" aria-label="ปิด" onClick={props.onClose}>
           <Icon name="close" />

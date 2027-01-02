@@ -9,10 +9,12 @@ mod columns;
 mod free;
 #[cfg(feature = "worker")]
 mod ics;
+#[cfg(feature = "worker")]
+mod moments;
 mod repeat;
 
 /// Little-endian `i32` rows of a scratch buffer.
-fn row<const N: usize>(raw: &[u8]) -> [i32; N] {
+pub(super) fn row<const N: usize>(raw: &[u8]) -> [i32; N] {
     std::array::from_fn(|i| {
         let at = i * 4;
         i32::from_le_bytes([raw[at], raw[at + 1], raw[at + 2], raw[at + 3]])
@@ -20,9 +22,9 @@ fn row<const N: usize>(raw: &[u8]) -> [i32; N] {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     /// Writes numbers from the start of the scratch buffer.
-    pub(super) fn put(numbers: &[i32]) {
+    pub(crate) fn put(numbers: &[i32]) {
         crate::with_buffer(|buf| {
             for (raw, n) in buf.as_chunks_mut::<4>().0.iter_mut().zip(numbers) {
                 *raw = n.to_le_bytes();

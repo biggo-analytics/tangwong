@@ -1,4 +1,4 @@
-import { code, freshDeck, type Result, seededRng, verifyDeal } from '@tangwong/game-sdk';
+import { code, freshDeck, parseCode, type Result, seededRng, verifyDeal } from '@tangwong/game-sdk';
 import { describe, expect, it } from 'vitest';
 import {
   applyPok,
@@ -109,6 +109,71 @@ describe('ป๊อกเด้ง round flow', () => {
     expect(byId.a).toBe(-10);
     expect(totalChips(s)).toBe(before);
     expect(s.seats.every((x) => !x || x.chips >= 0)).toBe(true);
+  });
+
+  /** A dealt round with chosen hands, waiting for the dealer to stand. Seat 0 deals. */
+  function showdown(seats: { chips: number; bet?: number; bot?: 'easy'; hand: [string, string] }[]): PokState {
+    let s = createTable(RULES);
+    seats.forEach((x, seat) => {
+      s = act(s, {
+        t: 'sit',
+        seat,
+        id: `p${seat}`,
+        name: `p${seat}`,
+        chips: x.chips,
+        ...(x.bot ? { bot: x.bot } : {}),
+      });
+    });
+    seats.forEach((x, i) => {
+      Object.assign(s.seats[i]!, { bet: x.bet ?? 0, inRound: true, hand: x.hand.map(parseCode) });
+    });
+    Object.assign(s, { phase: 'dealer', round: 1, dealer: 0, turn: 0 });
+    return act(s, { t: 'stand', id: 'p0' });
+  }
+  const deltas = (s: PokState) => Object.fromEntries(s.results.map((r) => [r.id, r.delta]));
+  // 7 points, 5 points and 9 points, none with a deng
+  const seven: [string, string] = ['5S', '2H'];
+  const five: [string, string] = ['2C', '3D'];
+  const nine: [string, string] = ['4S', '5H'];
+
+  it('lets a short-stacked dealer take no more from bots than it had at risk', () => {
+    const bot = { chips: 1000, bet: 200, bot: 'easy' as const, hand: five };
+    const s = showdown([{ chips: 10, hand: seven }, bot, bot, bot, bot, bot]);
+    expect(deltas(s)).toEqual({ p0: 10, p1: -10, p2: 0, p3: 0, p4: 0, p5: 0 });
+    expect(s.seats[0]!.chips).toBe(20);
+    expect(totalChips(s)).toBe(10 + 5 * 1000);
+  });
+
+  it('counts what the dealer pays back to bots before capping what it takes from them', () => {
+    const lose = { chips: 1000, bet: 50, bot: 'easy' as const, hand: five };
+    const win = { chips: 1000, bet: 50, bot: 'easy' as const, hand: nine };
+    const s = showdown([{ chips: 60, hand: seven }, win, lose, lose, lose]);
+    // pays 50, then may take 60 + 50 back: 60 up from where the round started
+    expect(deltas(s)).toEqual({ p0: 60, p1: 50, p2: -50, p3: -50, p4: -10 });
+  });
+
+  it('pays a short player no more than their stack against a bot dealer', () => {
+    const deng: [string, string] = ['4S', '5S'];
+    const s = showdown([
+      { chips: 5000, bot: 'easy', hand: seven },
+      { chips: 100, bet: 100, hand: deng },
+    ]);
+    expect(deltas(s)).toEqual({ p1: 100, p0: -100 });
+  });
+
+  it('leaves people against people as it was', () => {
+    const deng: [string, string] = ['4S', '5S'];
+    const s = showdown([
+      { chips: 5000, hand: seven },
+      { chips: 100, bet: 100, hand: deng },
+    ]);
+    expect(deltas(s)).toEqual({ p1: 200, p0: -200 });
+    const dealer = showdown([
+      { chips: 10, hand: seven },
+      { chips: 1000, bet: 200, hand: five },
+      { chips: 1000, bet: 200, hand: five },
+    ]);
+    expect(deltas(dealer)).toEqual({ p0: 400, p1: -200, p2: -200 });
   });
 
   it('times out the cut as a knock and idle turns as stand', () => {

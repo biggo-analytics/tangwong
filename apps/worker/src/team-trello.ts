@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import type { TeamRoute } from './team-integrations';
 import { providerJson } from './upstream';
 
-type Config = NonNullable<TeamRoute['trello']>;
+type Config = NonNullable<TeamRoute['trello']> & Pick<TeamRoute, 'send'>;
 type Board = NonNullable<ProviderData['trello']>;
 type Action = Extract<ProviderAction, { op: `trello${string}` }>;
 const id = v.pipe(v.string(), v.regex(/^[a-f0-9]{24}$/));
@@ -32,6 +32,7 @@ const snapshot = v.object({
       ...card.entries,
       name: label,
       due: v.nullable(v.pipe(v.string(), v.isoTimestamp())),
+      dueComplete: v.optional(v.boolean()),
       idMembers: v.array(id),
     }),
   ),
@@ -41,21 +42,32 @@ const snapshot = v.object({
   ),
 });
 
-async function request({ key, token }: Config, path: string, method: 'GET' | 'PUT' | 'POST' = 'GET', body?: object) {
-  const res = await providerJson(`https://api.trello.com/1/${path}`, {
+/** A board comes in one piece with its lists, cards and checklists. This is a big one. */
+const BOARD_BYTES = 1024 * 1024;
+async function request(
+  { key, token, send = providerJson }: Config,
+  path: string,
+  method: 'GET' | 'PUT' | 'POST' = 'GET',
+  body?: object,
+) {
+  const init = {
     method,
     headers: {
       Authorization: `OAuth oauth_consumer_key="${key}", oauth_token="${token}"`,
       'Content-Type': 'application/json',
     },
     body: body && JSON.stringify(body),
-  });
+  };
+  const res = await send(`https://api.trello.com/1/${path}`, init, BOARD_BYTES);
   return res.data;
 }
 const fields =
-  'fields=name,shortLink,closed&lists=open&list_fields=name,idBoard&cards=visible&card_fields=name,shortLink,idBoard,idList,due,idMembers&members=all&member_fields=username&checklists=all&checklist_fields=idBoard,idCard,checkItems';
+  'fields=name,shortLink,closed&lists=open&list_fields=name,idBoard&cards=visible&card_fields=name,shortLink,idBoard,idList,due,dueComplete,idMembers&members=all&member_fields=username&checklists=all&checklist_fields=idBoard,idCard,checkItems';
 const cardUrl = (key: string) => `https://trello.com/c/${key}`;
 const utf8 = new TextEncoder();
+type BoardCard = v.InferOutput<typeof snapshot>['cards'][number];
+/** Of a board that is too big to show whole, what is still due comes first: the calendar of the house needs it. */
+const rank = (c: BoardCard) => (c.due ? Number(!!c.dueComplete) : 2);
 function project(board: v.InferOutput<typeof snapshot>): Board {
   const members = new Map(board.members.map((m) => [m.id, m.username]));
   const checks = new Map<string, Board['cards'][number]['checks']>();
@@ -75,8 +87,9 @@ function project(board: v.InferOutput<typeof snapshot>): Board {
     limited: lists.length < board.lists.length,
   };
   let bytes = utf8.encode(JSON.stringify(data)).length;
-  for (const c of board.cards) {
-    if (!visible.has(c.idList)) continue;
+  const chosen: { at: number; row: Board['cards'][number] }[] = [];
+  const cards = board.cards.map((c, at) => ({ c, at })).filter(({ c }) => visible.has(c.idList));
+  for (const { c, at } of cards.sort((a, b) => rank(a.c) - rank(b.c))) {
     const items = checks.get(c.id) ?? [];
     const usernames = c.idMembers.flatMap((id) => members.get(id) || []);
     if (items.length > 20 || c.idMembers.length > 10 || usernames.length < c.idMembers.length) data.limited = true;
@@ -85,14 +98,16 @@ function project(board: v.InferOutput<typeof snapshot>): Board {
       list: c.idList,
       title: c.name,
       url: cardUrl(c.shortLink),
-      ...(c.due ? { due: c.due } : {}),
+      ...(c.due ? { due: c.due, ...(c.dueComplete && { done: true }) } : {}),
       members: usernames.slice(0, 10),
       checks: items.slice(0, 20),
     };
     bytes += 1 + utf8.encode(JSON.stringify(row)).length;
-    if (bytes > 98 * 1024 || data.cards.length >= 100) break;
-    data.cards.push(row);
+    if (bytes > 98 * 1024 || chosen.length >= 100) break;
+    chosen.push({ at, row });
   }
+  // in the order of the board again
+  data.cards = chosen.sort((a, b) => a.at - b.at).map(({ row }) => row);
   data.cardsLimited = data.cards.length < board.cards.length;
   if (data.cardsLimited) data.limited = true;
   return data;

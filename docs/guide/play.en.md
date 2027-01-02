@@ -156,7 +156,7 @@ themselves when no person is left at the table. “เล่นกับคน�
 
 In every game, a person who sits at the table can press **เริ่มใหม่** (start over) at the top and confirm it. Everybody who
 is seated has to agree within 30 seconds. Bots agree by themselves. Then the board and the numbers of wins go back to 0, and
-all keep their seats. In a game with chips, the chips put in for that round go back to everyone. In Pok Deng this works until
+all keep their seats. In a game with chips, everyone keeps the chips they hold now, and finished rounds are not undone. In Pok Deng this works until
 the cards are dealt. After that, play the round to its end first.
 
 ## The nine games
@@ -224,6 +224,10 @@ not chips.
 
 Another person becomes the dealer every 5 rounds. When you leave the table, the chips you have left go back to your balance.
 You cannot leave in the middle of a round.
+
+Against bots you win no more chips than you had at risk. A player wins at most the chips they have on the table in a round.
+A dealer wins from all bots together at most the chips they had when the round started. Between people everything is paid
+as before. A round in which one person plays alone with bots does not count in the league.
 
 The tools at the table help you. **โหมดมือใหม่ โค้ชช่วยคิด** (beginner mode with a coach) says whether to draw. With
 **บีบไพ่เอง** (peel the card yourself) you open your cards slowly. **ย้อนดูตาที่ผ่านมา** (look back) shows earlier rounds. The
@@ -349,7 +353,7 @@ top right corner. When a narrow screen leaves it out, look in **ลีก → �
 | Remind or let go        | The lender can press **ทวง** (remind) once a day, or **ยกให้** (let it go) when the chips need not come back                                                                                            |
 | Open loans              | 3 for each friend, and 10 for each person, given and taken together                                                                                                                                    |
 
-The window **ลีก** counts only games with chips. **ตารางลีก** (league table) adds up every round since the house began.
+The window **ลีก** counts only games with chips, and not the rounds in which one person plays alone with bots. **ตารางลีก** (league table) adds up every round since the house began.
 **สรุปคืนนี้** (tonight) counts from midnight in Thailand. **เหรียญและฉายา** (medals and titles) shows who has which medal, such
 as “ล้อมวงครั้งแรก” for the first round that you finish.
 

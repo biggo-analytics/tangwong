@@ -1,11 +1,11 @@
-import { DEFAULT_LOOK } from '@tangwong/protocol';
+import { CO_OWNER_ROLE_ID, DEFAULT_LOOK } from '@tangwong/protocol';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from '../src/lib/api';
 import { HouseSession } from '../src/lib/house';
 import { me, toasts } from '../src/lib/store';
-import { destinationUrl } from '../src/ui/DestinationLinks';
+import { destinationUrl, eventShare } from '../src/ui/DestinationLinks';
 import { NextEvent } from '../src/ui/NextEvent';
 import { ScheduleModal } from '../src/ui/Schedule';
 import { StandupReview } from '../src/ui/StandupReview';
@@ -64,6 +64,36 @@ it('puts the shared occurrence first, shares no membership token, and shows the 
   expect(url.searchParams.get('text')).toContain('/h/abcdef0123?event=2');
   expect(url.searchParams.get('text')).not.toContain('invite');
   expect(card.querySelector<HTMLButtonElement>('button.primary')!.disabled).toBe(true);
+});
+
+it('explains unavailable group delivery without blocking manual sharing or granting co-owners setup rights', async () => {
+  vi.spyOn(api, 'line')
+    .mockResolvedValueOnce({ enabled: false, linked: false })
+    .mockResolvedValue({ enabled: true, linked: false });
+  house.house.value = { id: house.id, owner: house.uid, name: 'บ้าน', created: 0 };
+  house.role.value = 'owner';
+  house.events.value = [
+    { id: 7, uid: house.uid, name: 'เจ้าของ', at: Date.now() + 60000, game: 'meeting', rsvp: {}, note: '' },
+  ];
+  await act(() =>
+    render(<ScheduleModal house={house} members={[]} link="event=7" ready onJoin={vi.fn()} onClose={vi.fn()} />, host),
+  );
+  await act(() => Promise.resolve());
+  const group = () => host.querySelector('.linegroup')!;
+  expect(group().textContent).toContain('ระบบยังไม่เปิดบอท LINE');
+  expect(group().querySelector('button')).toBeNull();
+  const share = new URL(host.querySelector<HTMLAnchorElement>('.ev-acts a')!.href);
+  expect(share.hostname).toBe('social-plugins.line.me');
+  expect(share.searchParams.get('text')).toContain('/h/abcdef0123?event=7');
+  await act(() => {
+    house.role.value = 'member';
+    house.house.value = { ...house.house.value!, owner: 'other' };
+    house.memberRoles.value = { [house.uid]: [CO_OWNER_ROLE_ID] };
+  });
+  await act(() => Promise.resolve());
+  expect(house.isCoOwner()).toBe(true);
+  expect(group().textContent).toContain('เฉพาะเจ้าของบ้าน');
+  expect(group().querySelector('button')).toBeNull();
 });
 
 it('shows the exact LINE payload before approving and refuses oversized edits', async () => {
@@ -163,4 +193,21 @@ it('opens the upcoming sidebar occurrence even when older events are still liste
   await act(() => render(<NextEvent house={house} onOpen={open} />, host));
   await act(() => host.querySelector<HTMLButtonElement>('button.nextev')!.click());
   expect(open).toHaveBeenCalledWith(7);
+});
+
+it('keeps the Thai message and exact occurrence through mobile LINE and desktop web sharing', () => {
+  const text = 'นัด QA + ทีม & ฝ่าย #1 https://tangwong.test/h/abcdef0123?event=21';
+  for (const [agent, base] of [
+    ['Mozilla/5.0 (Linux; Android 14)', 'https://line.me/R/share'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)', 'https://line.me/R/share'],
+    ['Mozilla/5.0 (Windows NT 10.0)', 'https://social-plugins.line.me/lineit/share'],
+  ] as const) {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
+    const url = new URL(eventShare(text));
+    expect(url.origin + url.pathname).toBe(base);
+    expect(url.searchParams.get('text')).toBe(text);
+    expect(url.search).toContain('%20');
+    expect(url.search).not.toContain('+');
+    vi.restoreAllMocks();
+  }
 });

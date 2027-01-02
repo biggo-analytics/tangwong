@@ -68,6 +68,8 @@ house open are under **ไม่ได้ออนไลน์** (not online).
 - Press a room to walk there. Press a friend to talk, to call them over or to set how loud they are for you.
 - Press **ห้อง** in the main menu to fold the side panel or open it again. This device remembers it.
 - On a phone, press ☰ to open the same panel.
+- On a holiday, or when somebody is on leave, a line above the rooms says so, with signs at the meeting rooms and beside the
+  people on leave. See [Who is on leave today, and holidays](calendar.en.md#who-is-on-leave-today-and-holidays).
 
 Each room decides how people inside hear each other. Press **⋯** on the card of the room and choose **เสียงในห้อง** (sound
 in the room).
@@ -205,7 +207,8 @@ The quickest way to a new room:
 
 1. Choose **เพิ่มที่ดิน** (add land), press **ทาที่ดิน** (paint), pick a brush of 1, 2 or 3 tiles and drag from the edge of the
    land you have. Press **ยืนยัน** (confirm) once, when you have painted enough.
-2. Choose **ห้องพร้อมใช้** (ready-made rooms) and pick a room. It comes with walls, a floor and furniture.
+2. Choose **ห้องพร้อมใช้** (ready-made rooms) and pick a room. It comes with walls, a floor and furniture, and one door
+   that faces a nearby corridor. Without one the door is on the bottom wall (on another wall when furniture blocks it).
 3. Point or tap on the land. A green frame fits. A red frame gives the reason why it does not. Press **ยืนยัน**.
 4. Drag a **ทางเดิน** (corridor) from one room to another. Where it meets a wall, a door opens by itself.
 5. Press **เสร็จ**. Everybody in the house sees the new room at once.
@@ -219,7 +222,7 @@ The quickest way to a new room:
 | **ปรับห้อง** (change a room)  | Drag an edge to resize, change the name, floor and wall                                 |
 | **ย้ายห้อง** (move a room)    | Drag the whole room with everything inside. Corridors stay where they are               |
 | **ทางเดิน** (corridor)       | Drag a straight line, 2 tiles wide                                                      |
-| **ประตู** (door)             | Tap a wall to open a gap of 2 tiles, tap it again to close it                           |
+| **ประตู** (door)             | Tap a wall to open a 2-tile gap where you point, tap it again to close it               |
 | **กำแพง** (wall)            | Divides a room, 2 to 24 tiles long. It blocks the way but not the sound                 |
 | **ลบ** (delete)             | Removes a room or a corridor, and brings a deleted room back for 24 hours               |
 
@@ -263,6 +266,16 @@ You need the right **แต่งบ้าน** (decorate). Open **จัดก�
 3. Press a placed piece for the bar with **หมุน** (turn), **กลับด้าน** (flip), **ไว้หน้า** (to the front), **ไว้หลัง** (to the back),
    **ย้าย** (move), **ทำสำเนา** (copy) and **ลบ** (delete), or drag it to move it.
 4. Press **เสร็จ** (done).
+
+A piece may block the way, but you are warned. After you place, move, turn, stretch or copy one, if a door or a seat can no
+longer be reached, the map hatches the floor that is cut off in red, draws the lost way as a dashed line and crosses out that
+door or seat. There are two choices:
+
+- **ย้ายไปที่ว่างใกล้สุด** (move to the nearest free spot) moves the piece to the closest spot that closes nothing more. If there
+  is none nearby, you are asked to move it yourself.
+- **ปล่อยไว้** (leave it) keeps it where it is.
+
+Only what that drop closed is reported. A place that could not be reached before is not reported again.
 
 | Key                  | What it does                                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------- |

@@ -11,7 +11,7 @@ import {
 import * as v from 'valibot';
 import { runGithub } from './team-github';
 import { runTrello } from './team-trello';
-import { providerJson, providerStatus } from './upstream';
+import { providerJson, providerStatus, type Send } from './upstream';
 
 // Operator configuration is deliberately separate from OAuth sign-in, Daily summaries and game reminders.
 const credentials = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_=-]{8,512}$/));
@@ -54,7 +54,10 @@ const routeSchema = v.strictObject({
     }),
   ),
 });
-export type TeamRoute = v.InferOutput<typeof routeSchema>;
+export type TeamRoute = v.InferOutput<typeof routeSchema> & {
+  /** What asks Trello. The e2e server has made-up answers here. */
+  send?: Send | undefined;
+};
 const routes = v.pipe(v.array(routeSchema), v.maxLength(32));
 /** The operator secret, or routes already merged with a room's own connections (team-connect.ts). */
 export type TeamSecrets = string | TeamRoute[] | undefined;
@@ -172,7 +175,7 @@ export async function runProvider(
       case 'githubCreate':
         return await runGithub(route.github!, action, canPublish);
       default:
-        return await runTrello(route.trello!, action, canPublish);
+        return await runTrello({ ...route.trello!, send: route.send }, action, canPublish);
     }
   } catch {
     return read ? 'โหลดข้อมูลไม่สำเร็จ ตรวจสิทธิ์ ขนาดข้อมูล และการเชื่อมต่อ' : uncertain;

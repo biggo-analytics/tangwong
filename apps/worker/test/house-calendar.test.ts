@@ -149,6 +149,14 @@ it('keeps a closed appointment to its people, and one room for one thing at a ti
   const times = await want(s.ct, 'free', search);
   expect(times.busy).toEqual([{ uid: s.mod.uid, day, t1: 600, mins: 60 }]);
   expect((await want(s.co, 'free', search)).busy).toEqual([{ ...times.busy[0], title: 'คุยเรื่องเงินเดือน' }]);
+  // Only one long slot fits. The two people away appear in request order, without disclosing their appointment.
+  const group = await want(s.ct, 'free', {
+    ...search,
+    uids: [s.mod.uid, s.ton.uid, s.owner.uid, s.mod.uid],
+    mins: 540,
+  });
+  expect(group.slots).toEqual([{ day, t1: 540, away: [s.mod.uid, s.owner.uid] }]);
+  expect(group.busy.map((b) => b.title)).toEqual([undefined, undefined]);
 
   // half past ten is taken. By what, only those may know who see it
   const other: CalDraft = { kind: 'meet', title: 'ซ้อมนำเสนอ', day, t1: 630, mins: 30, zone: 'meet' };

@@ -23,6 +23,146 @@
     ]
   },
   {
+    "id": "loans-house-switch",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สลับบ้านแล้วเห็นรายการยืมชิปของบ้านที่เปิดอยู่",
+      "เมื่อเปลี่ยนบ้านระหว่างรอโหลด ระบบจะแยกรายการยืมชิปของแต่ละบ้าน และไม่แจ้งข้อเสนอค้างจากบ้านที่ปิดไปแล้ว"
+    ],
+    "en": [
+      "Switching houses keeps chip loans separate",
+      "When you switch houses while loans load, a late reply from the previous house no longer replaces your current list or announces an old offer."
+    ]
+  },
+  {
+    "id": "pokdeng-bot-winnings",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป๊อกเด้ง เล่นกับบอทได้ชิปไม่เกินที่ตัวเองเสี่ยง",
+      "เมื่อเล่นกับบอท ผู้เล่นได้ต่อตาไม่เกินชิปที่มีบนโต๊ะ เจ้ามือได้จากบอทรวมกันไม่เกินชิปที่มีตอนเริ่มตา ระหว่างคนด้วยกันคิดเหมือนเดิม ตาที่มีคนเดียวเล่นกับบอทไม่นับในลีก และข้อความตอนกดเริ่มใหม่บอกตรงตามที่เกิดขึ้นจริงแล้ว"
+    ],
+    "en": [
+      "Pok Deng: against bots you win no more than you risk",
+      "Against bots a player wins at most the chips they have, and a dealer at most what they started the round with. Between people nothing changes. One person alone with bots no longer counts in the league, and the start-over message is corrected."
+    ]
+  },
+  {
+    "id": "github-room-history",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ห้องแชทที่รับข่าว GitHub แสดงประวัติครบและเลื่อนดูได้",
+      "เปิดห้องแล้วเห็นอัปเดตเก่าทั้งหมด ไม่ได้เหลือแค่อันล่าสุด เลื่อนขึ้นเพื่อดูย้อนหลังได้ และการ์ดจะไม่ถูกลบเมื่อเกิน 60 ใบอีกแล้ว"
+    ],
+    "en": [
+      "Chat rooms with GitHub news show their history and scroll",
+      "Opening a room shows the earlier updates, not only the newest one. Scroll up for older ones, and cards are no longer removed after the newest 60."
+    ]
+  },
+  {
+    "id": "builder-door-spot",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ประตูของห้องใหม่และเครื่องมือประตูอยู่ถูกที่แล้ว",
+      "ห้องพร้อมใช้มาพร้อมประตูบานเดียว หันเข้าหาทางเดินที่ใกล้ที่สุดหรืออยู่ผนังด้านล่าง และเครื่องมือประตูวางประตูตรงจุดที่ชี้ รวมถึงผนังสูงด้านล่างห้อง"
+    ],
+    "en": [
+      "Doors now go where you expect",
+      "A ready-made room comes with one door, facing the nearest corridor or on its bottom wall, and the door tool places doors where you point, including on the tall wall under a room."
+    ]
+  },
+  {
+    "id": "calendar-leave-trello",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปฏิทินบ้านมีใบลา วันหยุด และการ์ด Trello ของทีมครบแล้ว",
+      "ขอลาจากวันในปฏิทินได้เลย ใบลาที่รออนุมัติขึ้นให้คนขอและผู้อนุมัติเห็น การ์ด Trello ที่มีวันครบกำหนด งาน นัด และวันลาในพื้นที่ทีมขึ้นให้คนในห้องนั้น และปฏิทินของบอร์ดงานบอกวันหยุดกับคนที่ลาด้วย"
+    ],
+    "en": [
+      "Leave, holidays and the team's Trello cards are all in the house calendar",
+      "Ask for leave from a day of the calendar. Requests that wait show to whoever asked and whoever approves. Trello cards with a due date, tasks, appointments and leave of a team space show to the people of that room. The calendar of a task board shows holidays and who is away too."
+    ]
+  },
+  {
+    "id": "off-today-signs",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เห็นทันทีว่าวันนี้หยุดหรือใครลา",
+      "ห้องประชุม ชื่อคนบนแผนที่ ห้องส่วนตัว โต๊ะประจำ และรายชื่อในบ้านมีป้ายบอกวันหยุดและคนที่ลาวันนี้ ถ้าลาเป็นชั่วโมงจะบอกเวลา และป้ายหายเองเมื่อครบเวลา"
+    ],
+    "en": [
+      "See at once whether today is a holiday or who is on leave",
+      "Meeting rooms, names on the map, private rooms, desks and the lists of people say that it is a holiday or who is on leave today. Leave by the hour shows its time, and the sign goes away when it is over."
+    ]
+  },
+  {
+    "id": "annual-leave-by-hour",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ลาพักร้อนเป็นชั่วโมงได้",
+      "เลือกช่วงเวลา เช่น 10:00–12:00 น. แล้วหักเท่าที่ลาจริง วันทำงานหนึ่งวันนับ 8 ชั่วโมง ไม่นับพักเที่ยง 12:00–13:00 น. คนที่จัดการฟอร์มปิดได้ที่ กฎวันลา"
+    ],
+    "en": [
+      "Annual leave by the hour",
+      "Pick a time such as 10:00 to 12:00 and only those hours are taken off your days. A working day is 8 hours and lunch from 12:00 to 13:00 is not counted. Whoever manages the forms can switch it off under กฎวันลา (leave rules)."
+    ]
+  },
+  {
+    "id": "camera-switch-in-call",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปลี่ยนกล้องระหว่างคอลได้",
+      "เมื่อเปิดกล้องและเครื่องมีกล้องมากกว่าหนึ่งตัว บนโทรศัพท์กด สลับกล้อง เพื่อเปลี่ยนระหว่างกล้องหน้ากับกล้องหลัง บนคอมพิวเตอร์กด เลือกกล้อง แล้วเลือกจากรายชื่อ โดยไม่ต้องวางสาย"
+    ],
+    "en": [
+      "Change camera during a call",
+      "While your camera is on and the device has more than one, press สลับกล้อง (switch camera) on a phone to turn between the front and back cameras, or เลือกกล้อง (choose camera) on a computer to pick from a list. The call goes on."
+    ]
+  },
+  {
+    "id": "chat-closes-on-other-screen",
+    "day": null,
+    "kind": "fixed",
+    "th": ["แชทไม่ค้างทับหน้าอื่นแล้ว", "เมื่อเปิดคอลทั้งบ้าน ห้องประชุม โต๊ะเกม หน้าต่างอื่นของบ้าน หรือเมนูบนแถบด้านล่าง แผงแชทจะปิดให้เอง"],
+    "en": [
+      "Chat no longer stays on top of other screens",
+      "The chat panel now closes by itself when you open the house call, a meeting room, a game table, another window of the house or a menu of the bottom bar."
+    ]
+  },
+  {
+    "id": "github-feed-rows",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "อัปเดต GitHub ในแชทเป็นแถวแน่น และตั้งค่า GitHub ของบ้านเห็น 2 ขั้น",
+      "อัปเดตของ repo เดียวกันรวมเป็นกลุ่ม อัปเดตละ 2 บรรทัด กดดูชื่อเต็มและปุ่มเปิดได้ หน้าตั้งค่าบ้านมีปุ่ม ไปติ๊กที่ GitHub กับ ดึงรายชื่อมาเลือก ไม่ต้องกดโหลดเอง"
+    ],
+    "en": [
+      "GitHub updates in chat are compact rows, and house settings show two steps",
+      "Updates from one repository are grouped, two lines each, with the whole name and the open buttons on a tap. House settings have go-and-tick-on-GitHub and fetch-the-list buttons, with nothing to reload by hand."
+    ]
+  },
+  {
+    "id": "walkway-warning",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "วางของแล้วปิดทางเดิน ระบบจะเตือน",
+      "หลังวางหรือย้ายของตอนแต่งบ้าน ถ้ามีประตูหรือที่นั่งที่เดินไปไม่ถึง แผนที่จะแสดงจุดนั้น แล้วเลือกได้ว่า ย้ายไปที่ว่างใกล้สุด หรือ ปล่อยไว้"
+    ],
+    "en": [
+      "A warning when furniture blocks the way",
+      "After you place or move a piece while decorating, if a door or a seat can no longer be reached, the map marks it. Choose ย้ายไปที่ว่างใกล้สุด (move to the nearest free spot) or ปล่อยไว้ (leave it)."
+    ]
+  },
+  {
     "id": "one-game-art-credit",
     "day": null,
     "kind": "improved",
@@ -59,6 +199,32 @@
     "en": [
       "Choosing new GitHub repositories is now part of the list",
       "After pressing เพิ่ม repo (add a repository) in house settings, a button under the list, เลือก repo เพิ่มในหน้า GitHub (choose more repositories on GitHub), takes you to pick repositories that are not listed yet. It replaces the separate link beside the buttons."
+    ]
+  },
+  {
+    "id": "line-event-share-devices",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แชร์นัดผ่าน LINE ได้จากคอมพิวเตอร์",
+      "บนคอมพิวเตอร์ ปุ่มแชร์เปิดหน้าส่งข้อความของ LINE บนมือถือเปิดแอป สมาชิกคัดลอกลิงก์นัดครั้งที่เลือกได้ เจ้าของบ้านเห็นว่าบอทพร้อมส่งสรุปหรือยังและขอรหัสใหม่ได้เมื่อรหัสเดิมหมดอายุ"
+    ],
+    "en": [
+      "Share an event from a computer with LINE",
+      "The share button opens LINE web sharing on desktop and the app on mobile. Copy a link to the selected date for house members. Owners can check bot availability and replace an expired group code."
+    ]
+  },
+  {
+    "id": "browser-push-delivery",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รับแจ้งเตือนจาก Chrome รุ่นใหม่",
+      "รองรับปลายทางแจ้งเตือนใหม่ของ Chrome หากรับได้เฉพาะตอนเปิดบ้าน การตั้งค่าจะแจ้งให้ทราบและให้ลองเชื่อมต่ออีกครั้ง"
+    ],
+    "en": [
+      "Receive notifications in newer Chrome versions",
+      "Updated support for Chrome push delivery. If alerts only work with the house open, notification settings explain the limit and let you retry."
     ]
   },
   {
