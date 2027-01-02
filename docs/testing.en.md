@@ -153,7 +153,7 @@ of 2026-12-31; the config files are the source of truth.
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
 | `packages/*` (all 12 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
 | `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 96    | 95        | 92         | 85       |
-| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 45    | 38        | 45         | 34       |
+| `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 63    | 53        | 62         | 52       |
 
 - The Worker and web thresholds sit close to today's numbers so that coverage can only go up. Raise them when coverage
   rises.
@@ -485,6 +485,8 @@ assigns each file once per browser using [past durations](../scripts/e2e-duratio
 checks. It uses the browser median for new and renamed files. Shards 1–6 run Chrome only. Shards 7–16 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
 WebKit's page process can crash while a page that has just redrawn a picture closes. The WebKit shards therefore save no core dumps: writing one kept the disk busy for half a minute, and the tests after it ran out of time.
 Local `pnpm e2e` still builds and runs both browsers by default.
+
+The [timing sample](https://github.com/biggo-analytics/tangwong/actions/runs/53255267334) covers 200 specs in six successful runs. To refresh it after the suite grows, sum the passed Playwright test times in milliseconds per file and browser after the standard shard starts. Take the median across runs. Keep a zero for conditional files and measure the five extra steps separately. Compare job execution times separately from time waiting for a runner.
 
 Running all 16 shards at once requires 16 available runners in addition to the other CI jobs. Each shard repeats setup
 and build work, which can increase total runner minutes. If capacity is limited, some shards wait in the queue.

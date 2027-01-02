@@ -127,4 +127,4 @@ These numbers can change. The files named below are the source of truth.
 - **Minimum coverage**: set in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web client).
   - Game packages, `packages/games`, `packages/meeting` and `packages/protocol`: lines 90, functions 90, statements 90, branches 85.
   - `apps/worker`: lines 96, functions 95, statements 92, branches 85.
-  - `apps/web` has 45% lines, 45% statements, 34% branches and 38% functions, with line thresholds of 96% in `src/lib` and 80% in `src/modules`.
+  - `apps/web` has 63% lines, 62% statements, 52% branches and 53% functions, with line thresholds of 96% in `src/lib` and 80% in `src/modules`.

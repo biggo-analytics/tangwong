@@ -1,7 +1,7 @@
 import { LOAN_DAYS, LOAN_MAX, LOAN_NUDGE_MS, type LoanState, type LoanView, type Member } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
-import { loadLoans, myLoans, putLoan } from '../lib/loans';
+import { loadLoans, loanVisit, myLoans, putLoan } from '../lib/loans';
 import { me, toast } from '../lib/store';
 import { clock, day, fmt, randomKey } from '../lib/util';
 import { ensurePerson } from '../world/people';
@@ -48,7 +48,10 @@ export function LoansPane(props: {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void loadLoans(props.houseId).catch((e) => toast(errorText(e)));
+    const visit = loanVisit();
+    void loadLoans(props.houseId).catch((e) => {
+      if (!visit.aborted) toast(errorText(e));
+    });
   }, [props.houseId]);
 
   const cur = myLoans.value?.house === props.houseId ? myLoans.value : null;
@@ -58,19 +61,23 @@ export function LoansPane(props: {
   const nameOf = (uid: string) => person(uid)?.name ?? 'อดีตสมาชิก';
 
   const run = async (job: () => Promise<{ loan: LoanView; balance?: number }>, done: string, moved = false) => {
+    const visit = loanVisit();
     setBusy(true);
     try {
       const r = await job();
+      if (visit.aborted) return null;
       putLoan(props.houseId, r.loan);
       toast(done);
       if (moved) props.onMoved();
       return r.loan;
     } catch (err) {
-      toast(errorText(err));
+      if (!visit.aborted) toast(errorText(err));
       return null;
     } finally {
-      setBusy(false);
-      void loadLoans(props.houseId).catch(() => undefined);
+      if (!visit.aborted) {
+        setBusy(false);
+        void loadLoans(props.houseId, true).catch(() => undefined);
+      }
     }
   };
 

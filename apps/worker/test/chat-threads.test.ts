@@ -1,25 +1,9 @@
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { api, connect, fetchFile, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { chatCrew } from './chat-kit';
+import { api, connect, fetchFile, sleep } from './helpers';
 
-type M = SpaceServerMsg;
-
-async function crew() {
-  const a = await signup('ต้น'); // owner
-  const b = await signup('แพรว');
-  const c = await signup('บอย');
-  const house = await newHouse(a.cookie, 'บ้านเธรด');
-  await inviteAndJoin(a.cookie, b.cookie, house.id);
-  await inviteAndJoin(a.cookie, c.cookie, house.id);
-  const path = `/api/houses/${house.id}/ws`;
-  const ca = await connect<M>(path, a.cookie);
-  await ca.next('welcome');
-  const cb = await connect<M>(path, b.cookie);
-  await cb.next('welcome');
-  const cc = await connect<M>(path, c.cookie);
-  await cc.next('welcome');
-  return { a, b, c, house, path, ca, cb, cc };
-}
+const crew = () => chatCrew('บ้านเธรด');
 type X = Awaited<ReturnType<typeof crew>>;
 
 async function root(x: X, text = 'หัวข้อแรก') {
@@ -43,7 +27,7 @@ it('a reply stays in its thread: not in the room history, counted on the parent,
   expect(both.msg).toMatchObject({ parent: id, also: true });
 
   // history of the room: the parent (with its summary) and the "also" reply, but not the plain reply
-  const w = await (await connect<M>(x.path, x.c.cookie)).next('welcome');
+  const w = await (await connect<SpaceServerMsg>(x.path, x.c.cookie)).next('welcome');
   expect(w.chat.map((m) => m.text)).toEqual(['หัวข้อแรก', 'ส่งไปห้องด้วย']);
   expect(w.chat[0]?.th).toMatchObject({ n: 2, by: [x.b.uid] });
   x.ca.send({ t: 'hist', ch: 0 });
@@ -146,7 +130,7 @@ it('activity: mentions, replies in followed threads and reactions reach the righ
   // marking read, and a fresh connection gets the feed in the welcome
   x.ca.send({ t: 'act.read' });
   expect((await x.ca.next('act', (m) => m.unread === 0 && !m.fresh)).items.length).toBe(3);
-  const w = await (await connect<M>(x.path, x.a.cookie)).next('welcome');
+  const w = await (await connect<SpaceServerMsg>(x.path, x.a.cookie)).next('welcome');
   expect(w.act?.unread).toBe(0);
   expect(w.act?.items).toHaveLength(3);
 });

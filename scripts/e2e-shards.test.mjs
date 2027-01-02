@@ -67,12 +67,31 @@ test('extra checks are reserved before longest files are assigned per project', 
   const plan = planShards(files, { 'a.spec.ts': [100000, 90000], 'b.spec.ts': [70000, 150000] });
   assert.deepEqual(
     plan.map((l) => l.ms),
-    [50000, 74000, 83000, 100000, 70000, 6250, 204000, 150000, 90000, 12350, 0, 0, 0, 0, 0, 0],
+    [55000, 47000, 49000, 30200, 100000, 70000, 97500, 150000, 90000, 13629, 0, 0, 0, 0, 0, 0],
   );
-  assert.deepEqual(plan[3].files, ['a.spec.ts']);
+  assert.deepEqual(plan[4].files, ['a.spec.ts']);
+  assert.deepEqual(plan[3].files, ['new.spec.ts']);
   assert.deepEqual(plan[7].files, ['b.spec.ts']);
   assert.deepEqual(plan[6].files, []);
   assert.throws(() => shardArgs(['7'], plan), /Empty/);
+});
+
+test('zero durations and a large reserve cannot strand a shard that can run a file', () => {
+  const files = Array.from({ length: 10 }, (_, i) => `test-${i}.spec.ts`);
+  const timings = Object.fromEntries(files.map((file) => [file, [0, 0]]));
+  const plan = planShards(files, timings);
+  for (const lane of plan) assert.ok(lane.files.length);
+  for (const project of ['chrome', 'webkit'])
+    assert.deepEqual(
+      plan
+        .filter((l) => l.project === project)
+        .flatMap((l) => l.files)
+        .sort(),
+      files,
+    );
+  for (const invalid of [-1, NaN, Infinity, '100', 1.5]) {
+    assert.throws(() => planShards(files, { [files[0]]: [0, invalid] }), /Invalid webkit timing/);
+  }
 });
 
 test('rejects ambiguous paths and invalid job selectors before invoking pnpm', () => {

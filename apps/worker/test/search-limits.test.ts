@@ -3,7 +3,7 @@ import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { contains } from '../src/sql-text';
-import { connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { connect, inviteAndJoin, newHouse, signup, sleep, waitFor } from './helpers';
 
 /* Looking through a whole house: what is found, and how much of its one thread that may take. */
 
@@ -74,8 +74,7 @@ it('lets somebody look as fast as they type, and stops a page that never stops l
     a.send(i % 2 ? { t: 'search', req: i, q: 'กข' } : { t: 'items', req: i, kind: 'all', sort: 'new', q: 'กข' });
     if (i % 17 === 16) await sleep(1050);
   }
-  a.send({ t: 'thr.read', parent: 1 });
-  await sleep(200);
+  await waitFor(() => answers() + codes().length === 48);
   // thirty at once and three more a second, however long this took
   const refused = codes().filter((c) => c === 'rate_limited').length;
   expect(answers()).toBeGreaterThanOrEqual(30);

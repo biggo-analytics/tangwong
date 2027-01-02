@@ -1,25 +1,9 @@
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { chatCrew } from './chat-kit';
+import { connect, sleep } from './helpers';
 
-type M = SpaceServerMsg;
-
-async function crew() {
-  const a = await signup('ต้น'); // owner
-  const b = await signup('แพรว');
-  const c = await signup('บอย');
-  const house = await newHouse(a.cookie, 'บ้านแอ็กชันแชท');
-  await inviteAndJoin(a.cookie, b.cookie, house.id);
-  await inviteAndJoin(a.cookie, c.cookie, house.id);
-  const path = `/api/houses/${house.id}/ws`;
-  const ca = await connect<M>(path, a.cookie);
-  await ca.next('welcome');
-  const cb = await connect<M>(path, b.cookie);
-  await cb.next('welcome');
-  const cc = await connect<M>(path, c.cookie);
-  await cc.next('welcome');
-  return { a, b, c, house, path, ca, cb, cc };
-}
+const crew = () => chatCrew('บ้านแอ็กชันแชท');
 
 /** A room only a and b (plus staff) see, with one message from b in it. */
 async function room(x: Awaited<ReturnType<typeof crew>>) {
@@ -48,7 +32,7 @@ it('reactions: add, remove, shared live, listed in history, limited and validate
   const seen = await x.cc.next('msg.rx', (m) => (m.rx['👍']?.length ?? 0) === 2);
   expect(seen.rx['👍']).toEqual([x.a.uid, x.b.uid]);
   // history on a new connection carries them
-  const again = await connect<M>(x.path, x.c.cookie);
+  const again = await connect<SpaceServerMsg>(x.path, x.c.cookie);
   expect((await again.next('welcome')).chat.find((m) => m.id === id)?.rx).toEqual({ '👍': [x.a.uid, x.b.uid] });
   x.ca.send({ t: 'msg.rx', id, emoji: '👍', on: false });
   expect((await x.cb.next('msg.rx', (m) => m.rx['👍']?.length === 1 && m.rx['👍'][0] === x.b.uid)).rx).toEqual({
@@ -127,7 +111,7 @@ it('pins: anyone who can see the room pins; only the pinner or staff unpins; pri
   // a new connection learns the house pins on welcome
   x.cb.send({ t: 'msg.pin', id, on: true });
   await x.ca.next('pins', (m) => m.pins.length === 1);
-  const w = await (await connect<M>(x.path, x.c.cookie)).next('welcome');
+  const w = await (await connect<SpaceServerMsg>(x.path, x.c.cookie)).next('welcome');
   expect(w.pins).toHaveLength(1);
 
   // private chat: the receiver may pin and unpin although the sender wrote it
@@ -172,9 +156,9 @@ it('saved messages are per person, include private ones, and follow room visibil
   x.cc.send({ t: 'msg.save', ch, id: rid, on: true });
   expect((await x.cc.next('error')).code).toBe('no_message');
   expect(x.ca.msgs.some((m) => m.t === 'saved')).toBe(false);
-  const w = await (await connect<M>(x.path, x.b.cookie)).next('welcome');
+  const w = await (await connect<SpaceServerMsg>(x.path, x.b.cookie)).next('welcome');
   expect(w.saved).toHaveLength(2);
-  expect((await (await connect<M>(x.path, x.c.cookie)).next('welcome')).saved).toEqual([]);
+  expect((await (await connect<SpaceServerMsg>(x.path, x.c.cookie)).next('welcome')).saved).toEqual([]);
   // un-save
   x.cb.send({ t: 'msg.save', id, on: false });
   expect(
@@ -197,7 +181,7 @@ it('mark unread is per person, counts from that message and clears when read', a
   expect((await x.cc.next('marks')).marks).toEqual([{ ch: 0, id: first, n: 3 }]);
   await sleep(50);
   expect(x.ca.msgs.some((m) => m.t === 'marks')).toBe(false);
-  const w = await (await connect<M>(x.path, x.c.cookie)).next('welcome');
+  const w = await (await connect<SpaceServerMsg>(x.path, x.c.cookie)).next('welcome');
   expect(w.marks).toEqual([{ ch: 0, id: first, n: 3 }]);
   x.cc.send({ t: 'msg.read', ch: 0 });
   expect((await x.cc.next('marks', (m) => m.marks.length === 0)).marks).toEqual([]);
@@ -223,7 +207,7 @@ it('delete: your own message, or any message for staff in the house and rooms, n
   x.cb.send({ t: 'msg.del', id });
   expect((await x.cc.next('msg.gone')).id).toBe(id);
   await x.cb.next('saved', (m) => m.items.length === 0);
-  const w = await (await connect<M>(x.path, x.c.cookie)).next('welcome');
+  const w = await (await connect<SpaceServerMsg>(x.path, x.c.cookie)).next('welcome');
   expect(w.chat.some((m) => m.id === id)).toBe(false);
   expect(w.pins).toEqual([]);
 

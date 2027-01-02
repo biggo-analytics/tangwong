@@ -318,7 +318,25 @@ describe('refreshing push when a house opens', () => {
     expect(a.on).not.toHaveBeenCalled();
   });
 
+  it('shares one pending renewal per house, releases its timer and retries after failure', async () => {
+    vi.useFakeTimers();
+    const house = freshHouse();
+    browser();
+    const a = spyApi();
+    await turnOnPush(house);
+    expect(vi.getTimerCount()).toBe(0);
+    a.on.mockRejectedValueOnce(new Error('offline'));
+    const first = refreshPush(house);
+    expect(refreshPush(house)).toBe(first);
+    await expect(first).rejects.toThrow('offline');
+    expect(a.on).toHaveBeenCalledTimes(2);
+    expect(await refreshPush(house)).toBe(true);
+    expect(a.on).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('waits for a pending registration before removing it so a slow refresh cannot turn it on again', async () => {
+    vi.useFakeTimers();
     const house = freshHouse();
     browser();
     const a = spyApi();
@@ -329,9 +347,10 @@ describe('refreshing push when a house opens', () => {
       return {};
     });
     const renewal = refreshPush(house);
-    await vi.waitFor(() => expect(a.on).toHaveBeenCalledTimes(2));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(a.on).toHaveBeenCalledTimes(2);
     const off = turnOffPush(house);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     expect(a.off).not.toHaveBeenCalled();
     finish();
     await Promise.all([renewal, off]);

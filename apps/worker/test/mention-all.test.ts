@@ -1,25 +1,8 @@
-import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { chatCrew } from './chat-kit';
+import { sleep } from './helpers';
 
-type M = SpaceServerMsg;
-
-async function crew() {
-  const a = await signup('ต้น'); // owner
-  const b = await signup('แพรว');
-  const c = await signup('บอย');
-  const house = await newHouse(a.cookie, 'บ้านเธรด');
-  await inviteAndJoin(a.cookie, b.cookie, house.id);
-  await inviteAndJoin(a.cookie, c.cookie, house.id);
-  const path = `/api/houses/${house.id}/ws`;
-  const ca = await connect<M>(path, a.cookie);
-  await ca.next('welcome');
-  const cb = await connect<M>(path, b.cookie);
-  await cb.next('welcome');
-  const cc = await connect<M>(path, c.cookie);
-  await cc.next('welcome');
-  return { a, b, c, house, path, ca, cb, cc };
-}
+const crew = () => chatCrew('บ้านเธรด');
 
 it('@ทุกคน tells everyone who can read the room, not the writer, not a room they are outside of', async () => {
   const x = await crew();

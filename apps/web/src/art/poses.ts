@@ -273,11 +273,6 @@ function frameOf(def: PoseDef, dir: Dir, stage: 'intro' | 'loop' | 'outro', i: n
   };
 }
 
-/** The sheet column of frame `i` of a pose facing `dir`. */
-export function poseCol(def: PoseDef, dir: Dir, i: number): number {
-  return def.dirs === 1 ? i : DIR_INDEX[dir] * def.per + i;
-}
-
 /** The frame to show `elapsed` ms after the pose began: the intro once, then the loop (an action rests between plays). */
 export function poseFrame(key: Pose, dir: Dir, elapsed: number): PoseFrame {
   const def = POSE_DEFS[key];
