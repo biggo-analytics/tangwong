@@ -320,8 +320,10 @@ describe('board note text', () => {
   it('accepts exactly 500 characters and rejects 501', () => {
     expect(stored('ก'.repeat(BOARD_NOTE_MAX))).toHaveLength(BOARD_NOTE_MAX);
     expect(note('ก'.repeat(BOARD_NOTE_MAX + 1)).ok).toBe(false);
-    // the limit counts the text after trimming and \r\n -> \n, so a wrapped 500 still fits
-    expect(note(` ${'ก\r\n'.repeat(249)}ก `).ok).toBe(true);
+    // Count the stored text after trimming and normalizing every CRLF.
+    const wrapped = 'ก\r\n'.repeat(249);
+    expect(stored(` ${wrapped}กก `)).toHaveLength(BOARD_NOTE_MAX);
+    expect(note(` ${wrapped}กกก `).ok).toBe(false);
   });
 
   it('reads blank text as empty (the server wants a picture then) and rejects control characters except the line break', () => {

@@ -2,7 +2,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { REMIND_MAX_AHEAD_MS, REMIND_MAX_PENDING, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { api, connect, inviteAndJoin, newHouse, signup, sleep, waitFor } from './helpers';
+import { api, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
 import { decryptPush, fakePushService, subscriberKeys } from './push-helpers';
 
 type M = SpaceServerMsg;
@@ -150,7 +150,7 @@ it('pushes to a person who is away', async () => {
   x.cb.send({ t: 'msg.remind', id, at: hour() });
   await x.cb.next('reminds');
   x.cb.ws.close();
-  await sleep(100);
+  await waitFor(async () => (await x.space.adminInfo())?.online === 1);
   await fire(x);
   const call = await waitFor(() => calls[0]);
   const payload = JSON.parse(await decryptPush(call.body, sub.privateKey, sub.p256dh, sub.auth)) as { body: string };

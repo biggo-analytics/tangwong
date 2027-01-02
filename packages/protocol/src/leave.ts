@@ -56,9 +56,7 @@ export type LvPart = (typeof LV_PARTS)[number];
 export const LV_STATUSES = ['wait', 'ok', 'no', 'cancelled'] as const;
 export type LvStatus = (typeof LV_STATUSES)[number];
 export const LV_MODES = ['approve', 'auto'] as const;
-export type LvMode = (typeof LV_MODES)[number];
 export const LV_STEP_KINDS = ['lead', 'role', 'member', 'owner'] as const;
-export type LvStepKind = (typeof LV_STEP_KINDS)[number];
 
 export const LV_YEAR_STARTS = ['01-01', '10-01'] as const;
 /** When the year of days begins: 1 January (the calendar year) or 1 October (the fiscal year). */

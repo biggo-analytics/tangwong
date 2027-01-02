@@ -1570,8 +1570,10 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [house]);
   // chip loans (ADR 0020): what waits for me when I come in, and news from the other side as it happens
   useEffect(() => {
+    let active = true;
     void loadLoans(view.id)
       .then((list) => {
+        if (!active) return;
         const offers = offersFor(self.uid, list).length;
         const late = list.filter((l) => l.overdue && l.borrower === self.uid).length;
         if (offers) {
@@ -1587,6 +1589,7 @@ function HouseShell({ view }: { view: HouseView }) {
       if (n.ev === 'accept' || n.ev === 'repay') void refreshChips();
     };
     return () => {
+      active = false;
       house.onLoan = undefined;
     };
   }, [house]);

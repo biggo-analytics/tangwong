@@ -54,13 +54,6 @@ export function liveDoors(auto: readonly AutoDoor[], old: readonly DoorState[] =
   });
 }
 
-/** In range of the door: within TRIGGER px of its footprint (the actor's feet are at (x, y); the body stands above them). */
-export const near = (d: DoorState, x: number, y: number) =>
-  x >= d.px - TRIGGER &&
-  x <= d.px + widthOf(d) + TRIGGER &&
-  y >= d.top - TRIGGER - 16 &&
-  y <= d.top + DOOR_H + TRIGGER + 16;
-
 /** Standing in the doorway itself. */
 export const inDoorway = (d: DoorState, x: number, y: number) =>
   x >= d.px && x <= d.px + widthOf(d) && y >= d.top - 18 && y <= d.top + DOOR_H + 6;
@@ -86,6 +79,7 @@ export function stepDoors(doors: DoorState[], actors: readonly Actor[], dt: numb
     // must hold all required passes. People without a pass can still block closing.
     const locked = rules.locked(d.room);
     const sharedLock = d.also?.some((room) => rules.locked(room));
+    // Actors are positioned at their feet. Allow for the height of the body at both ends of the door.
     const left = d.px - TRIGGER;
     const right = d.px + widthOf(d) + TRIGGER;
     const top = d.top - TRIGGER - 16;

@@ -92,6 +92,29 @@ describe('chip loans on the screen', () => {
     expect(myLoans.value.list.map((l) => l.id)).toEqual(['g', 'a', 'b', 'c', 'd', 'e', 'f']);
   });
 
+  it('keeps pending loans and late replies separate across house switches', async () => {
+    const replies: ((response: Response) => void)[] = [];
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => replies.push(resolve)));
+    vi.stubGlobal('fetch', fetch);
+    const reply = (index: number, id: string) =>
+      replies[index]!(new Response(JSON.stringify({ loans: [loan({ id })], now: Date.now() })));
+
+    const first = loadLoans('h1');
+    const second = loadLoans('h2');
+    const current = loadLoans('h1');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    reply(1, 'other');
+    expect(await second).toEqual([loan({ id: 'other' })]);
+    expect(myLoans.value).toBeNull();
+    expect(loadLoans('h1')).toBe(current);
+
+    reply(2, 'current');
+    expect(await current).toEqual([loan({ id: 'current' })]);
+    reply(0, 'stale');
+    await first;
+    expect(myLoans.value).toMatchObject({ house: 'h1', list: [loan({ id: 'current' })] });
+  });
+
   it('loads once for calls that overlap, and keeps the server clock offset', async () => {
     let calls = 0;
     vi.stubGlobal(

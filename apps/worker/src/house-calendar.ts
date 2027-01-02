@@ -1159,10 +1159,10 @@ export class HouseCalendar {
     });
     return {
       is: 'free',
-      slots: found.map(({ from }) => ({
+      slots: found.map(({ from, away }) => ({
         day: dateOf(base + Math.floor(from / DAY_MINS)),
         t1: from % DAY_MINS,
-        away: uids.filter((_, i) => busy.some((b) => b.who === i && b.span[0] < from + a.mins && from < b.span[1])),
+        away: away.map((i) => uids[i]!),
       })),
       busy: busy
         .filter((b) => b.span[1] > 0 && b.span[0] < length * DAY_MINS)

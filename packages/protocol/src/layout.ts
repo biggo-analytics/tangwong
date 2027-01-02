@@ -117,10 +117,9 @@ export interface Layout {
 }
 export const EMPTY_LAYOUT: Layout = { ver: 0, land: [], rooms: [], corridors: [] };
 
-/** A plot is any rectangle of tiles, at least 2 × 2 and at most 64 on a side. A tap makes this size. */
+/** A plot is any rectangle of tiles, at least 2 × 2 and at most 64 on a side. */
 export const LAND_MIN = 2;
 export const LAND_SIDE_MAX = 64;
-export const LAND_TAP = { w: 8, h: 8 } as const;
 /**
  * Total area of new land (8192 tiles). Each plot is painted on its own canvas of at most 64 × 64 tiles, so 8192 tiles is
  * about 2 megapixels (8 MB) at most, and the map stays inside the LAND_LIMIT coordinates. The whole office-wing plan

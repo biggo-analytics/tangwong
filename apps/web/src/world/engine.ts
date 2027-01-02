@@ -57,6 +57,7 @@ import {
   NEAR_CHAT_RADIUS,
   nearChatReaches,
   onDeskTop,
+  onPlot,
   planBounds,
   planById,
   planOffset,
@@ -227,10 +228,8 @@ export const STATUS_TEXT: Record<Status, string> = {
   away: 'ไม่อยู่',
   work: 'กำลังทำงาน',
 };
-/** People inside a private zone hear only each other (the server applies the same rule to near chat). */
 /** The yard as the location chip names it when the person stands on a corridor; same id, so nothing else changes. */
 const CORRIDOR_ZONE: A.Zone = { ...A.YARD, name: 'ทางเดิน' };
-export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Budget for starting direct links. Incoming voices always have a slot. */
 export const MAX_MEDIA_LINKS = 8;
 /** After a pause with nobody moving, check for visual changes less frequently. */
@@ -3352,13 +3351,6 @@ export class World {
     }
   }
 
-  /** The ที่ดิน tool: paint (false) or erase (true). Switching drops what was drawn and not yet confirmed. */
-  setLandErase(on: boolean) {
-    this.landErase.value = on;
-    this.landBox.value = false;
-    this.setBrushSize(this.brushSize.value);
-  }
-
   /** The ที่ดิน tool's three modes: the brush, a box (drag a rectangle) and the eraser (a brush that takes land away). */
   setLandMode(m: 'brush' | 'box' | 'erase') {
     this.landErase.value = m === 'erase';
@@ -3387,24 +3379,20 @@ export class World {
     const n = this.brushSize.value;
     const lo = Math.floor((n - 1) / 2);
     const erase = this.landErase.value;
-    const own = new Set<string>();
-    for (const p of this.layout.land)
-      for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) own.add(`${x},${y}`);
+    // Check only the brush's nine tiles at most, even on a large plot.
+    const target = erase ? this.paint.del : this.paint.add;
     for (let dy = 0; dy < n; dy++)
       for (let dx = 0; dx < n; dx++) {
-        const k = `${t.x - lo + dx},${t.y - lo + dy}`;
-        if (erase) {
-          if (own.has(k)) this.paint.del.add(k);
-        } else if (!own.has(k)) this.paint.add.add(k);
+        const x = t.x - lo + dx;
+        const y = t.y - lo + dy;
+        if (onPlot(this.layout, x, y) === erase) target.add(`${x},${y}`);
       }
     this.paintCount.value = this.paint.add.size + this.paint.del.size;
   }
 
   /** The box from the tile where the drag began to this one: every free tile in it joins what was painted before. */
   private stampBox(a: { x: number; y: number }, b: { x: number; y: number }) {
-    const x0 = Math.min(a.x, b.x);
-    const y0 = Math.min(a.y, b.y);
-    this.boxRect = { x: x0, y: y0, w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
+    this.boxRect = this.dragRect('land', a, b);
     const own = new Set<string>();
     for (const p of this.layout.land)
       for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) own.add(`${x},${y}`);
@@ -3429,14 +3417,16 @@ export class World {
 
   /** The brush ghost: the painted tiles, checked as a whole by the same rule the house runs. */
   private paintGhost(pinned: boolean): BuildGhost | null {
-    const cells = [...this.cellsOf(this.paint.add), ...this.cellsOf(this.paint.del)];
+    const add = this.cellsOf(this.paint.add);
+    const del = this.cellsOf(this.paint.del);
+    const cells = [...add, ...del];
     if (!cells.length) return null;
     const xs = cells.map((c) => c[0]);
     const ys = cells.map((c) => c[1]);
     const x = Math.min(...xs);
     const y = Math.min(...ys);
     const rect = { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
-    const c = checkLandPaint(this.layout, this.cellsOf(this.paint.add), this.cellsOf(this.paint.del), this.anchors());
+    const c = checkLandPaint(this.layout, add, del, this.anchors());
     return {
       tool: 'land',
       rect,
@@ -3659,7 +3649,7 @@ export class World {
     if (g) this.setGhost(this.makeGhost(g.tool, g.rect, g.pinned, g.room));
   }
 
-  /** The rectangle dragged from one tile to another: a room's footprint, or a straight 2-wide corridor. */
+  /** The rectangle dragged from one tile to another: a box of land, a room or a 2-wide corridor. */
   private dragRect(
     tool: 'land' | 'room' | 'corridor',
     a: { x: number; y: number },
@@ -3807,7 +3797,7 @@ export class World {
     const g = this.buildGesture;
     const w = this.ptrWorld();
     if (!g) {
-      // a mouse hovering with the land tool: the plot follows it until it is placed
+      // A prefab follows the pointer until placed. Doors preview on walls.
       if (tool === 'prefab' && w && this.prefabPick.value && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
         this.setGhost(this.makeGhost('prefab', this.prefabRectAt(this.tileAt(w.x, w.y)), false));
       else if (tool === 'door' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned) {
@@ -3907,7 +3897,7 @@ export class World {
       return;
     }
     if (tool !== 'room' && tool !== 'corridor') return;
-    // a tap makes a plot, room or corridor of a usual size around it; a drag keeps what was drawn
+    // A tap uses the default room or corridor size. A drag keeps the drawn rectangle.
     const tile = g.tile;
     const rect = g.moved
       ? (this.ghost.value?.rect ?? this.dragRect(tool, tile, tile))
@@ -4534,11 +4524,6 @@ export class World {
     this.looking.value = false;
     this.hook('look', '0');
     this.wake();
-  }
-
-  /** Whether the camera is free (looking around), for tests. */
-  isLooking(): boolean {
-    return this.look;
   }
 
   private lookMove(e: PointerEvent) {
@@ -5342,13 +5327,6 @@ export class World {
     const me = this.self;
     if (!p || !me.sit) return null;
     return this.seatsOf(p).find((s) => Math.abs(s.x - me.x) < 1.5 && Math.abs(s.y - me.y) < 1.5) ?? null;
-  }
-
-  /** Is someone (not me) sitting on this table seat of a piece? A chair that is taken cannot be offered. */
-  setSeatTaken(id: number, seat: number): boolean {
-    const p = this.decor.find((q) => q.id === id);
-    const s = p && this.seatsOf(p).find((x) => x.seat === seat);
-    return !!s && this.takenBy(s.x, s.y);
   }
 
   /** Is every usable chair of this piece taken by someone else (so I cannot sit there)? */

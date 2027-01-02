@@ -1,5 +1,18 @@
 [
   {
+    "id": "loans-house-switch",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สลับบ้านแล้วเห็นรายการยืมชิปของบ้านที่เปิดอยู่",
+      "เมื่อเปลี่ยนบ้านระหว่างรอโหลด ระบบจะแยกรายการยืมชิปของแต่ละบ้าน และไม่แจ้งข้อเสนอค้างจากบ้านที่ปิดไปแล้ว"
+    ],
+    "en": [
+      "Switching houses keeps chip loans separate",
+      "When you switch houses while loans load, a late reply from the previous house no longer replaces your current list or announces an old offer."
+    ]
+  },
+  {
     "id": "pokdeng-bot-winnings",
     "day": null,
     "kind": "fixed",

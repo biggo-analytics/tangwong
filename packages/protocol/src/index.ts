@@ -170,31 +170,20 @@ export const NOTE_PINS = 6;
 /** A note on the house board: up to this many characters, line breaks allowed. */
 export const BOARD_NOTE_MAX = 500;
 /** Note text with line breaks: \r\n becomes \n, then trimmed; \n is the only control character allowed. */
-const multilineText = (max: number) =>
+const multilineText = (max: number, min = 1) =>
   v.pipe(
     v.string(),
     v.transform((s) => s.replace(/\r\n?/g, '\n')),
     v.trim(),
-    v.minLength(1),
+    v.minLength(min),
     v.maxLength(max),
     v.regex(/^(?:[^\p{Cc}]|\n)*$/u),
   );
-export const boardNoteText = () => multilineText(BOARD_NOTE_MAX);
-/** Like {@link multilineText} but empty is allowed: a note or comment may be a picture alone (the server then wants the picture). */
-const optionalMultilineText = (max: number) =>
-  v.optional(
-    v.pipe(
-      v.string(),
-      v.transform((s) => s.replace(/\r\n?/g, '\n')),
-      v.trim(),
-      v.maxLength(max),
-      v.regex(/^(?:[^\p{Cc}]|\n)*$/u),
-    ),
-  );
+/** A board note or comment may be a picture alone. The server then requires the picture. */
+const optionalMultilineText = (max: number) => v.optional(multilineText(max, 0));
 /** A comment under a board note, and how many comments one note keeps. */
 export const NOTE_COMMENT_MAX = 300;
 export const NOTE_COMMENTS_MAX = 200;
-export const noteCommentText = () => multilineText(NOTE_COMMENT_MAX);
 const V = v.literal(PROTOCOL_VERSION);
 const intIn = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
 const shortText = (max: number) =>

@@ -11,11 +11,12 @@ import {
   dayNr,
   type Moment,
   msOf,
+  type Search,
   type Span,
   thaiMinutes,
 } from '../src/calendar-rust';
 import { workDays } from '../src/leave-rust';
-import { wasm } from '../src/wasm';
+import { bytes, wasm } from '../src/wasm';
 
 /* The kernels have their own tests in rust/src/calendar. This is what the Worker hands over, and how it reads the answer. */
 
@@ -91,10 +92,72 @@ it('searches fewer days rather than leave somebody out', () => {
   expect(at(nights(10)).map(Math.floor)).toEqual([0, 1, 2, 3, 4]);
   expect(at(nights(1200)).map(Math.floor)).toEqual([0, 1, 2, 3]);
   expect(at(nights(6000))).toEqual([]);
+  // 5,461 triples fit into 64 KiB. Even the last row can rule out the only proposal.
+  const last = Array.from({ length: 5460 }, () => [0, 0, 1] as const);
+  const one = { ...search, days: [0], people: 2 };
+  expect(calFree({ ...one, busy: last })).toEqual([{ from: 540, away: [] }]);
+  expect(calFree({ ...one, busy: [...last, [1, 540, 600]] })).toEqual([{ from: 540, away: [1] }]);
+  expect(calFree({ ...one, busy: [...last, [1, 540, 600], [0, 0, 1]] })).toEqual([]);
   // the one who is asked is busy, so nobody would be there
   expect(calFree({ ...search, busy: [[0, 0, 5 * DAY_MINS]] })).toEqual([]);
   // a search that makes no sense finds nothing
   expect(calFree({ ...search, mins: 0, busy: [] })).toEqual([]);
+});
+
+/** Reference: rank every time together, then enforce the per-day limit and overlaps. */
+function freeByHand(s: Search) {
+  const all: { from: number; away: number[] }[] = [];
+  for (const day of s.days) {
+    for (let at = s.open; at + s.mins <= s.close; at += 30) {
+      const from = day * DAY_MINS + at;
+      if (from < s.now) continue;
+      const away = new Set<number>();
+      for (const [who, start, end] of s.busy) if (start < from + s.mins && from < end) away.add(who);
+      if (away.size < s.people) all.push({ from, away: [...away].sort((a, b) => a - b) });
+    }
+  }
+  const chosen: typeof all = [];
+  for (const slot of all.sort((a, b) => a.away.length - b.away.length || a.from - b.from)) {
+    if (chosen.length === s.limit) break;
+    const same = chosen.filter((other) => Math.floor(other.from / DAY_MINS) === Math.floor(slot.from / DAY_MINS));
+    if (same.length < 3 && same.every((other) => Math.abs(other.from - slot.from) >= s.mins)) chosen.push(slot);
+  }
+  return chosen;
+}
+
+it('preserves the global order and the exact people away across day and mask boundaries', () => {
+  const base = { open: 540, close: 1080, mins: 60, days: [0, 1, 2, 4, 27], now: 550, limit: 12 };
+  for (const people of [1, 2, 7, 8, 9, 31, 32, 33, 49, 50, 51, 63, 64, 65, 128, 255, 256]) {
+    const busy = Array.from({ length: 120 }, (_, i) => {
+      const at = base.days[i % base.days.length]! * DAY_MINS + ((i * 313) % DAY_MINS);
+      return [(i * 41) % people, at, at + 30 + ((i * 97) % DAY_MINS)] as const;
+    });
+    for (const [mins, limit] of [
+      [5, 1],
+      [45, 12],
+      [120, 4],
+      [540, 10],
+    ] as const) {
+      const search = { ...base, people, busy, mins, limit };
+      expect(calFree(search), JSON.stringify({ people, mins, limit })).toEqual(freeByHand(search));
+    }
+  }
+});
+
+it('copies the masks before reusing scratch space and clears both input and output', () => {
+  const away = [0, 7, 8, 31, 32, 49, 63, 64, 127, 128, 191, 192, 255];
+  const search = { people: 256, mins: 60, open: 540, close: 600, days: [0], now: 0, limit: 12 };
+  const busy = [...away, 49].reverse().map((who) => [who, 540, 600] as const);
+  const first = calFree({ ...search, busy });
+  expect(
+    bytes()
+      .subarray(0, busy.length * 12)
+      .some(Boolean),
+  ).toBe(false);
+  expect(calFree({ ...search, busy: [] })).toEqual([{ from: 540, away: [] }]);
+  expect(bytes().subarray(0, 36).some(Boolean)).toBe(false);
+  expect(first).toEqual([{ from: 540, away }]);
+  for (const people of [0, 1.5, 257]) expect(calFree({ ...search, busy, people })).toEqual([]);
 });
 
 type Span2 = readonly [start: number, end?: number];

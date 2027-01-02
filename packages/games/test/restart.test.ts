@@ -65,15 +65,31 @@ describe.each(GAMES.map((g) => [g.id, g] as const))('restart %s', (_id, g) => {
   it('can be played again at once and is a restart of the restart', () => {
     const s = started(g, seated(g));
     const a = restartState(g, s, ctx());
-    expect(g.seats(restartState(g, a, ctx()))).toEqual(g.seats(a));
-    const start = g.apply(restartState(g, a, ctx()), { t: 'start', id: 'u0' }, ctx());
-    expect(start.ok || typeof start.code === 'string').toBe(true);
+    const again = restartState(g, a, ctx());
+    same(again, a);
+    // Include any required bot bets before starting. The same table must be playable again.
+    expect(g.status(started(g, again)).live).toBe(g.status(s).live);
   });
 
   it('uses the rules waiting for the next round', () => {
     const s = seated(g);
     expect(g.status(restartState(g, s, ctx())).rules).toEqual(g.status(s).next ?? g.status(s).rules);
   });
+});
+
+it('reports the exact seat and rejection when a module cannot restore the players', () => {
+  const xo = GAMES.find((g) => g.id === 'xo')!;
+  const state = seated(xo);
+  const before = structuredClone(xo.seats(state));
+  const refusing: AnyGameModule = {
+    ...xo,
+    apply(s, a, c) {
+      if (a.t === 'sit' && a.seat === 1) return { ok: false, code: 'seat_blocked', message: 'ที่นั่งไม่ว่าง' };
+      return xo.apply(s, a, c);
+    },
+  };
+  expect(() => restartState(refusing, state, ctx())).toThrow('restart: seat 1 refused (seat_blocked)');
+  expect(xo.seats(state)).toEqual(before);
 });
 
 describe('restart after games have been won', () => {

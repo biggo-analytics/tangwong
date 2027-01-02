@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { isOpenLoan, type LoanView } from '@tangwong/protocol';
+import type { LoanView } from '@tangwong/protocol';
 import { api } from './api';
 import { fmt } from './util';
 
@@ -10,19 +10,22 @@ import { fmt } from './util';
  */
 export const myLoans = signal<{ house: string; list: LoanView[]; skew: number } | null>(null);
 
-let loading: Promise<LoanView[]> | null = null;
+let loading: { house: string; request: Promise<LoanView[]> } | null = null;
 
 export function loadLoans(house: string): Promise<LoanView[]> {
-  loading ??= api
+  if (loading?.house === house) return loading.request;
+  // After a house switch only the latest request may update the screen or clear the pending request.
+  const request: Promise<LoanView[]> = api
     .loans(house)
     .then((r) => {
-      myLoans.value = { house, list: r.loans, skew: r.now - Date.now() };
+      if (loading?.request === request) myLoans.value = { house, list: r.loans, skew: r.now - Date.now() };
       return r.loans;
     })
     .finally(() => {
-      loading = null;
+      if (loading?.request === request) loading = null;
     });
-  return loading;
+  loading = { house, request };
+  return request;
 }
 
 /** Put one loan I just changed into the list without waiting for a reload. */
@@ -58,7 +61,6 @@ export function owedLine(house: string, me: string, them: string): string {
 
 /** Offers waiting for my answer. */
 export const offersFor = (me: string, list: LoanView[]) => list.filter((l) => l.state === 'offer' && l.borrower === me);
-export const openLoans = (list: LoanView[]) => list.filter(isOpenLoan);
 
 /** The notice line for something that happened to one of my loans (shared with the house's Web Push). */
 export { loanText } from '@tangwong/protocol';

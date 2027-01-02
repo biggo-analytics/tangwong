@@ -384,6 +384,24 @@ test('recap never cites a passage excluded by the VM', async () => {
   assert.equal((await call([1], [{ clips: [1], kind: 'work', text: 'ตรวจระบบ' }])).status, 503);
 });
 
+test('a skipped clip cannot be hidden in a longer citation or a spelling note', async () => {
+  const { env } = environment();
+  const clips = [clip, { ...clip, id: 2 }];
+  const item = { clips: [1], kind: 'done', text: clip.text };
+  const valid = { recap: [item], skipped: [2], partial: true };
+  const call = (result) => gateway(() => reply(result))(recap(clips), env);
+  assert.deepEqual(await (await call(valid)).json(), valid);
+  for (const result of [
+    { ...valid, partial: false },
+    { ...valid, recap: [{ ...item, clips: [1, 2] }] },
+    { ...valid, edits: [{ clip: 2, alias: clip.text, term: 'แก้ไขแล้ว' }] },
+  ]) {
+    const response = await call(result);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { ok: false });
+  }
+});
+
 const people = [
   { id: 1, name: 'ต้น' },
   { id: 2, name: 'ฟ้า' },
