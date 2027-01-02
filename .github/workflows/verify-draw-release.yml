@@ -1,4 +1,4 @@
-name: Test drawing across tool changes without retries
+name: Rehearse manual integration and verify the combined web build
 on:
   push:
     branches: [chore/verify-draw-a4b9ca8]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 jobs:
-  draw:
+  manual:
     if: github.repository == 'biggo-analytics/tangwong' && github.actor == 'chaiyaphum'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -16,259 +16,144 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: a4b9ca884d15a3dee36d0761e6631116c2328c7e
-      - uses: ./.github/actions/preflight
-      - uses: ./.github/actions/setup
-      - name: Confirm the new regression tests catch the original problem
+      - name: Merge the current guides, menus and release notes
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/art.mjs --placeholders
-          pnpm run wasm:build
-          cat > apps/web/test/sketch.test.tsx <<'TS'
-          import type { Stroke } from '@tangwong/protocol';
-          import { render } from 'preact';
-          import { useLayoutEffect, useRef } from 'preact/hooks';
-          import { act } from 'preact/test-utils';
-          import { afterEach, expect, it, vi } from 'vitest';
-          import { ERASER_WIDTH, type Pen } from '../src/lib/draw-pen';
-          import { useSketch } from '../src/ui/Board';
-
-          const root = document.createElement('div');
-          const ink: Pen = { color: 19, width: 5, erase: false };
-          const eraser: Pen = { ...ink, erase: true };
-          const send = vi.fn();
-          let remote: ((s: Stroke | null) => void) | undefined;
-          const pointer = (kind: string, x: number) => {
-            const cv = root.querySelector('canvas')!;
-            cv.dispatchEvent(new PointerEvent(kind, { pointerId: 1, clientX: x, clientY: 100 }));
-          };
-
-          function Surface({pen, enabled, immediate}: {pen: Pen; enabled: boolean; immediate: boolean}) {
-            const ref = useRef<HTMLCanvasElement>(null);
-            useSketch(ref, {
-              enabled, pen, send, strokes: () => [],
-              listen(fn) {
-                remote = fn;
-                return () => { remote = undefined; };
-              },
-            });
-            useLayoutEffect(() => {
-              ref.current!.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 1000);
-              // Press in the commit that makes the new tool visible, before passive effects run.
-              if (immediate) pointer('pointerdown', 20);
-            }, [immediate, pen]);
-            return <canvas ref={ref} />;
-          }
-
-          const show = (pen: Pen, enabled=true, immediate=false) =>
-            act(() => render(<Surface pen={pen} enabled={enabled} immediate={immediate} />, root));
-          const finish = () => {
-            pointer('pointermove', 80);
-            pointer('pointerup', 80);
-            pointer('lostpointercapture', 80);
-          };
-
-          afterEach(async () => {
-            await act(() => render(null, root));
-            send.mockClear();
-          });
-
-          it('sends the very first line after the drawer gets the pen and after choosing a colour', async () => {
-            await show(ink, false);
-            await show(ink, true, true);
-            finish();
-            await show({ ...ink, color: 1 }, true, true);
-            finish();
-            expect(send.mock.calls.map(([s]) => s)).toEqual([
-              { c: 19, w: 5, e: false, p: [20,100,80,100] },
-              { c: 1, w: 5, e: false, p: [20,100,80,100] },
-            ]);
-          });
-
-          it('keeps an in-progress line when the pen changes and uses the new tool on the next press', async () => {
-            await show(ink);
-            const listener = remote;
-            pointer('pointerdown', 20);
-            await show(eraser);
-            finish();
-            pointer('pointerdown', 20);
-            finish();
-            expect(send.mock.calls.map(([s]) => s)).toEqual([
-              { c: 19, w: 5, e: false, p: [20,100,80,100] },
-              { c: 19, w: ERASER_WIDTH, e: true, p: [20,100,80,100] },
-            ]);
-            expect(remote).toBe(listener);
-          });
-
-          it('drops unfinished strokes on a remote clear or a turn change and detaches on unmount', async () => {
-            await show(ink);
-            pointer('pointerdown', 20);
-            remote!(null);
-            finish();
-            pointer('pointerdown', 20);
-            await show(ink, false);
-            finish();
-            pointer('pointerdown', 20);
-            finish();
-            expect(send).not.toHaveBeenCalled();
-            await act(() => render(null, root));
-            expect(remote).toBeUndefined();
-          });
-          TS
-          pnpm exec biome check --write apps/web/test/sketch.test.tsx
-          if pnpm --filter @tangwong/web exec vitest run test/sketch.test.tsx > "$RUNNER_TEMP/before.txt" 2>&1; then
-            echo "Expected the baseline to reproduce the loss of a stroke"
-            exit 1
-          fi
-          tail -80 "$RUNNER_TEMP/before.txt"
-          grep -q 'sends the very first line' "$RUNNER_TEMP/before.txt"
-          grep -q 'AssertionError' "$RUNNER_TEMP/before.txt"
-      - name: Apply the drawing fix and assert both players see every colour change
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import json
-          def change(path, before, after):
-              p=Path(path)
-              src=p.read_text()
-              assert src.count(before)==1, (path,before)
-              p.write_text(src.replace(before,after))
-          f='apps/web/src/ui/Board.tsx'
-          change(f,'import { useEffect, useRef, useState }','import { useEffect, useLayoutEffect, useRef, useState }')
-          change(f,'''  const { color, width, erase } = o.pen;
-            useEffect(() => {
-              const cv''','''  // Bind before the first paint of a turn. Replacing the listeners on a colour change
-            // can lose the pointerdown of a stroke that is still in progress.
-            const selected = useRef(o.pen);
-            useLayoutEffect(() => {
-              selected.current = o.pen;
-            }, [o.pen]);
-            useLayoutEffect(() => {
-              const cv''')
-          change(f,'''    const redraw = () => {
-                g.clearRect''','''    let cur: number[] | null = null;
-              let pen = selected.current;
-              const redraw = () => {
-                cur = null;
-                g.clearRect''')
-          change(f,'''    let cur: number[] | null = null;
-              const pt''','''    const pt''')
-          change(f,'''      const s: Stroke = { c: color, w: erase ? ERASER_WIDTH : width, e: erase, p: cur.slice(0, 400) };''','''      const { color, width, erase } = pen;
-                const s: Stroke = { c: color, w: erase ? ERASER_WIDTH : width, e: erase, p: cur.slice(0, 400) };''')
-          change(f,'      cur = [...pt(e)];','''      // All segments of a drag share the tool selected at pointerdown.
-                pen = selected.current;
-                cur = [...pt(e)];''')
-          change(f,'''      cur.push(x, y);
-                drawStroke''','''      cur.push(x, y);
-                const { color, width, erase } = pen;
-                drawStroke''')
-          change(f, '  }, [color, width, erase, o.enabled]);', '  }, [o.enabled]);')
-          f='apps/web/e2e/draw-guess-screen.spec.ts'
-          change(f,"  await expect(game).toBeVisible();", """  await expect(game).toBeVisible();
-            // Joining the circle follows opening the dialog and is acknowledged over the socket.
-            await expect(game.getByRole('button', { name: 'ออกจากวง' })).toBeVisible();""")
-          path=Path(f)
-          s=path.read_text()
-          i=s.index('const inked =')
-          j=s.index('async function scribble',i)
-          s=s[:i]+"""// Check the actual pixels. An opaque point identifies the selected colour, while
-          // even a faint trace of alpha means the board has not been fully erased.
-          const ink = (cv: Locator) =>
-            cv.evaluate((el: HTMLCanvasElement) => {
-              const d = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data;
-              let mark = false;
-              for (let i = 3; i < d.length; i += 4) {
-                if (d[i] === 255) return Array.from(d.slice(i - 3, i));
-                if (d[i]! > 0) mark = true;
-              }
-              return mark ? 'partial' : null;
-            });
-
-          """+s[j:]
-          s=s.replace("  const box = (await cv.boundingBox())!;\n  await p.mouse.move(box.x + 30, box.y + y);","  await cv.hover({ position: { x: 30, y } });\n  const box = (await cv.boundingBox())!;")
-          i=s.index("  await openGame(b);")
-          j=s.index("  // a palette", i)
-          s=s[:i]+"""  const gb = await openGame(b);
-            await expect(ga.locator('.dgscore')).toContainText('แพรว');
-            await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
-            await expect(ga.locator('.dgword')).toBeVisible();
-            await expect(gb.getByLabel('คำที่ทาย')).toBeEnabled();
-          """+s[j:]
-          i=s.index("  const theirs =")
-          j=s.index("  expect(errors)", i)
-          s=s[:i]+"""  const theirs = gb.locator('canvas');
-            const both = async (rgb: number[] | null) => {
-              await expect.poll(() => ink(mine), { message: 'drawer canvas' }).toEqual(rgb);
-              await expect.poll(() => ink(theirs), { message: 'guesser canvas' }).toEqual(rgb);
-            };
-            const select = async (name: string) => {
-              const button = ga.getByRole('button', { name, exact: true });
-              await button.click();
-              await expect(button).toHaveAttribute('aria-pressed', 'true');
-            };
-            const mint = [127, 214, 194];
-            await select('สีที่ 20');
-            await scribble(a, mine, 40);
-            await both(mint);
-
-            // Clearing while erasing puts the pen back in the hand.
-            await select('ยางลบ');
-            await ga.getByRole('button', { name: 'ลบทั้งหมด' }).click();
-            await expect(ga.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
-            await both(null);
-            await scribble(a, mine, 60);
-            await both(mint);
-
-            // Choosing another colour while erasing must draw on the very next drag.
-            await select('ยางลบ');
-            await scribble(a, mine, 60);
-            await both(null);
-            await select('สีที่ 2');
-            await scribble(a, mine, 90);
-            await both([229, 72, 77]);
-          """+s[j:]
-          path.write_text(s)
-          p=Path('apps/web/public/updates.json')
-          notes=json.loads(p.read_text())
-          notes.insert(2,dict(id="draw-first-stroke",day=None,kind="fixed",
-              th=["วาดทายคำได้ทันทีเมื่อถึงตาหรือเปลี่ยนสี","ลากเส้นแรกได้เลยหลังเลือกสีหรือยางลบ เส้นที่กำลังลากจะใช้สีเดิมจนปล่อยมือ และเพื่อนเห็นเส้นเดียวกัน"],
-              en=["Draw immediately after a turn or colour change","Draw as soon as you pick a colour or the eraser. A line keeps its original tool until you lift your finger, so everyone sees the same stroke."]))
-          p.write_text(json.dumps(notes,ensure_ascii=False,indent=2)+'\n')
-          PY
-          files=(apps/web/{src/ui/Board.tsx,public/updates.json,e2e/draw-guess-screen.spec.ts,test/sketch.test.tsx})
-          pnpm exec biome check --write "${files[@]}"
-          git add -- "${files[@]}"
-          git diff --cached --check
-          git diff --cached --stat
-          pnpm --filter @tangwong/web exec vitest run test/sketch.test.tsx test/draw-pen.test.ts
-          pnpm --filter @tangwong/web typecheck
-          pnpm lint
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Keep a stroke intact across pen changes and verify both players see it"
-      - name: Publish the tested fix for full PR checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
+          git switch --detach a4b9ca884d15a3dee36d0761e6631116c2328c7e
+          git merge --no-ff c787ec34caa71a674efc53ed4bfcc2a45d0b9103 -m 'Test current game tables'
+          git merge --no-ff 99e03221a8f44b0908d7a3a53536e7f091b4b1b5 -m 'Test current settings'
+          git merge --no-ff 56f0e62ced78607b334426197751774cfe8b9326 -m 'Test drawing tools'
+          combined=$(git rev-parse HEAD)
+          export combined
+          test "$(git rev-parse origin/feat/in-app-manual)" = 5fe639fa64a8666073aa164299090e27b581d61f
+          git switch --detach 5fe639fa64a8666073aa164299090e27b581d61f
+          git merge --no-ff --no-commit -X theirs "$combined"
+          git restore --source="$combined" --staged --worktree -- docs/guide docs/README.md
+          git diff 026d1e3 5fe639fa64a8666073aa164299090e27b581d61f -- docs/guide/README.md docs/guide/README.en.md | git apply --index
+          python3 - <<'PY'
+          import json, subprocess, os
+          from pathlib import Path
+          def version(ref,p):
+              return subprocess.check_output(['git','show',f'{ref}:{p}'],text=True)
+          def change(old, new):
+              global s
+              assert s.count(old)==1,(p,old,s.count(old))
+              s=s.replace(old,new)
+          def save():
+              Path(p).write_text(s)
+          def part(src,start,stop):
+              i=src.index(start)
+              return src[i:src.index(stop,i)]
+          base=os.environ['combined']
+          p='apps/web/public/updates.json'
+          notes=json.loads(version(base,p))
+          add=next(n for n in json.loads(version('HEAD',p)) if n['id']=='in-app-manual')
+          cards={
+              'calendar-leave-trello':'calendar#look-at-the-calendar',
+              'off-today-signs':'calendar#who-is-on-leave-today-and-holidays',
+              'annual-leave-by-hour':'house-owner#ask-for-leave',
+              'camera-switch-in-call':'talk-and-chat#camera',
+              'github-feed-rows':'talk-and-chat#cards-from-github',
+              'walkway-warning':'house#decorate',
+              'one-game-art-credit':'house#your-character-and-outfits',
+              'how-to-play-every-game':'play#start-a-game',
+              'open-tables-ten-seats':'play#open-tables-and-set-the-rules',
+              'house-settings-rows':'house-owner#house-settings',
+          }
+          for note in notes:
+              if note['id'] in cards:
+                  note['guide']=cards[note['id']]
+          s=json.dumps([add]+notes, ensure_ascii=False, indent=2)+'\n'
+          save()
+          for p,old,new in [
+            ('docs/guide/play.md','2 ถึง 9 คน · ชิปไม่มีมูลค่า','2 ถึง 10 คน · ชิปไม่มีมูลค่า'),
+            ('docs/guide/play.en.md','2 to 9 players; chips have','2 to 10 players; chips have')]:
+              s=Path(p).read_text()
+              if old in s:
+                  change(old,new)
+                  save()
+              else:
+                  assert new in s
+          p='apps/web/scripts/pwa.test.mjs'
+          s=version(base,p)
+          topic=version('HEAD',p)
+          change('  let areas = 0;', '  let areas = 0;\n  const manual = { window: 0, th: 0, en: 0 };')
+          anchor='    // The operator monitor'
+          change(anchor,part(topic,'    // The manual in the app:',anchor)+anchor)
+          anchor='  // 182 KiB:'
+          change(anchor,part(topic,'  assert.ok(manual.window','  // 181 KiB:')+anchor)
+          change(".filter((f) => f !== 'latest.json');",".filter((f) => f !== 'latest.json' && f !== 'guide.json');")
+          save()
+          ui='apps/web/src/ui/'
+          p=ui+'common.tsx'
+          s=version('HEAD',p)
+          original=version(base,p)
+          anchor='/** The '+chr(96)+'ref'+chr(96)+' of a box'
+          change(anchor,part(original,'/** Beside what is said of somebody',anchor)+anchor)
+          change("import { language, t }","import type { HouseSession } from '../lib/house';\nimport { language, t }")
+          save()
+          p=ui+'House.tsx'
+          s=Path(p).read_text()
+          if "from '../lib/manual'" not in s:
+              change("import { CAN_SHARE_SCREEN, LocalMedia }", "import { HELP, manualAt, openManual } from '../lib/manual';\nimport { CAN_SHARE_SCREEN, LocalMedia }")
+          for bit in ['endLoanVisit','manualAt.value !== null', 'title="คู่มือ"', 'help={HELP.meeting}', 'const Manual = lazyOf', 'openManual(null)']:
+              assert bit in s,bit
+          save()
+          for filename in ['GameGallery','Games','Decorate','Meeting']:
+              p=ui+filename+'.tsx'
+              s=version(base,p)
+              s="import { HELP } from '../lib/manual';\n"+s
+              if filename=='GameGallery':
+                  anchor="      title={club ? 'เกมข้ามวัน' : 'วงเกม'}"
+                  change(anchor,anchor+'\n      help={HELP.games}')
+              elif filename=='Games':
+                  change("เปิดที่บอร์ดของบ้าน แท็บวาดทายคำ","เปิดที่ เล่น → วงเกม หรือปุ่มตั้งวง")
+                  anchor="      title={props.fresh ? 'ตั้งวงใหม่' : 'เกม'}"
+                  change(anchor,anchor+'\n      help={HELP.games}')
+              elif filename=='Decorate':
+                  change("import { Icon } from './common';","import { HelpButton, Icon } from './common';")
+                  anchor=": 'แต่งบ้าน'}</h2>"
+                  change(anchor,anchor+'\n          <HelpButton at={HELP.decorate} />')
+              else:
+                  change("import { ConfirmButton, Icon, Portrait, useOutsideClose }", "import { ConfirmButton, HelpButton, Icon, Portrait, useOutsideClose }")
+                  for mode in ('room','online'):
+                      anchor='<ModeSwitch mode="'+mode+'" onMode={props.onMode} />'
+                      change(anchor,anchor+'\n          <HelpButton at={HELP.meeting} />')
+              save()
+          assert 'help={HELP[shown]}' in Path(ui+'Members.tsx').read_text()
+          assert 'lines: 63,' in Path('apps/web/vite.config.ts').read_text()
+          PY
+          git add -u
+          git diff --cached --stat "$combined"
+          git diff --cached --quiet "$combined" -- .github
+          echo "COMBINED=$combined" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup
+      - name: Verify guide links, source and public history
         run: |
           set -euo pipefail
-          git diff --quiet a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD -- .github
-          git diff --check a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD
-          git merge-base --is-ancestor a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD
-          gh auth setup-git
-          git push origin HEAD:refs/heads/fix/draw-guess-first-stroke
-      - name: Prepare a real Chrome and WebKit with Thai fonts
+          git diff --cached --name-only -z "$COMBINED" -- '*.ts' '*.tsx' '*.mjs' '*.md' '*.json' | xargs -0 pnpm exec biome check --write
+          git add -u
+          git diff --cached --check "$COMBINED"
+          UPDATES_BASE="$COMBINED" GITHUB_HEAD_REF=feat/in-app-manual node scripts/updates.mjs check
+          node --test scripts/updates.test.mjs
+          pnpm lint
+          git commit -m "Connect the manual to current house settings, table rules and release history"
+      - name: Test the current build with guide links and size limits
         run: |
-          pnpm --filter @tangwong/web exec playwright install --with-deps webkit
+          node scripts/art.mjs --placeholders
+          pnpm run wasm:build
+          pnpm --filter @tangwong/web typecheck
+          pnpm --filter @tangwong/web exec vitest run test/guide.test.ts test/manual.test.tsx test/co-owner.test.tsx test/sketch.test.tsx
+          pnpm --filter @tangwong/web run build:verified
+      - name: Exercise integrated menus and table guides with Chrome
+        env:
+          TW_E2E_PREBUILT: "1"
+        run: |
           if [ -z "$(fc-list :lang=th)" ]; then
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends fonts-tlwg-loma-otf
           fi
-          pnpm --filter @tangwong/web run build
-      - name: Repeat the real two-player gesture ten times on each browser, zero retries
-        env:
-          TW_E2E_PREBUILT: "1"
-        run: |
-          pnpm --filter @tangwong/web exec playwright test e2e/draw-guess-screen.spec.ts --grep 'after the eraser' --retries=0 --repeat-each=10 --workers=1
+          pnpm --filter @tangwong/web exec playwright test e2e/manual.spec.ts e2e/manage.spec.ts e2e/draw-guess-screen.spec.ts e2e/game-gallery.spec.ts --project=chrome --retries=0
