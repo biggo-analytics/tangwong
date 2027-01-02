@@ -95,6 +95,15 @@
   background: var(--hud-focus-bg);
   color: var(--hud-focus-ink);
 }
+.cal-form .cal-line {
+  padding: 9px 14px;
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
+  font-size: 13px;
+}
+.cal-form .cal-line > .ico {
+  color: inherit;
+}
 .cal-chips {
   display: flex;
   flex-wrap: wrap;

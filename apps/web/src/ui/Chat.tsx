@@ -23,6 +23,7 @@ import { plain, setMentionNames, setMentionRoles } from '../lib/markdown';
 import { chatRoom, me, toast } from '../lib/store';
 import '../styles/votes.css';
 import { dayKey } from '../lib/day-label';
+import { blockFrom, joinsBlock } from '../lib/gh-block';
 import { clock, storeGet, storeSet } from '../lib/util';
 import { imagesOf } from '../lib/viewer';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
@@ -39,13 +40,13 @@ import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Modal, Portrait } from './common';
 import { DayLine, useCurrentDay, useDayTick } from './DayLine';
 import { DeskWork, deskBody } from './DeskNote';
+import { FeedGroup } from './FeedCard';
 import { FileCard, FilesPane } from './Files';
 import { RemindDialog, remindWhen } from './Remind';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
 const LeaveCardRow = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveCardRow), null);
-const FeedCardRow = lazyOf(() => import('./GithubRooms').then((m) => m.FeedCardRow), null);
 const GithubRoomFeeds = lazyOf(() => import('./GithubRooms').then((m) => m.GithubRoomFeeds));
 
 /** Make or change a chat room: its name and who may see it (staff always can). */
@@ -540,14 +541,15 @@ export function ChatPanel({
   useEffect(() => {
     if (roomId > 0 && !current) setSel(narrow ? null : { k: 'room', id: 0 });
   }, [roomId, current, narrow]);
-  // histories load when a conversation opens; every room once, so the list can show its last message
+  // Histories load when a conversation opens; every room once, so the list can show its last message. A live message
+  // that arrived before (a GitHub card while the chat was closed) is not a history: only `histMeta` says one was loaded.
   useEffect(() => {
-    for (const c of rooms) if (!house.roomChat.value[c.id]) house.send({ t: 'ch.sync', id: c.id });
-  }, [rooms.length, house.status.value]);
+    for (const c of rooms) if (!house.histMeta.value[`room:${c.id}`]) house.send({ t: 'ch.sync', id: c.id });
+  }, [rooms.length, house.status.value, house.sid.value]);
   // Fetch a group's history when opened, even if a live message arrived before the first sync.
   useEffect(() => {
     if (current?.group && key && !house.histMeta.value[key]) house.send({ t: 'ch.sync', id: current.id });
-  }, [current?.group, key, house.status.value]);
+  }, [current?.group, key, house.status.value, house.sid.value]);
   useEffect(() => {
     if (peerUid && !house.dmChat.value[peerUid]) house.send({ t: 'dm.sync', with: peerUid });
   }, [peerUid, !!house.dmChat.value[peerUid]]);
@@ -594,7 +596,7 @@ export function ChatPanel({
     };
   }, [nearView]);
   // to the bottom when a conversation opens or a newer message arrives; not when older pages are added above
-  const lastShown = useRef<{ key: string | null; id: number }>({ key: null, id: 0 });
+  const lastShown = useRef<{ key: string | null; id: number; paged: boolean }>({ key: null, id: 0, paged: false });
   const anchor = useRef<{ h: number; top: number } | null>(null);
   const rememberScroll = useRef<(() => void) | null>(null);
   const meta = key ? house.histMeta.value[key] : undefined;
@@ -605,12 +607,16 @@ export function ChatPanel({
     if (anchor.current && lastShown.current.key === key && lastShown.current.id === tail) {
       el.scrollTop = el.scrollHeight - anchor.current.h + anchor.current.top;
       rememberScroll.current?.();
-    } else if (lastShown.current.key !== key || (lastShown.current.id !== tail && !meta?.newer)) {
+    } else if (
+      lastShown.current.key !== key ||
+      // a newer message, or the history arriving under the few live messages that were already shown
+      (!meta?.newer && (lastShown.current.id !== tail || (!lastShown.current.paged && !!meta)))
+    ) {
       el.scrollTo({ top: el.scrollHeight });
     }
     anchor.current = null;
-    lastShown.current = { key, id: tail };
-  }, [lines.length, lines[0]?.id, lines.at(-1)?.id, key, tab, convSearch]);
+    lastShown.current = { key, id: tail, paged: !!meta };
+  }, [lines.length, lines[0]?.id, lines.at(-1)?.id, !meta, key, tab, convSearch]);
   useEffect(() => followLatestOnResize(list.current, rememberScroll), [key, tab, convSearch, editing]);
   const more = () => {
     const el = list.current;
@@ -1185,7 +1191,7 @@ export function ChatPanel({
   const renderLine = (m: Line, inThread = false, peers: Line[] = lines) => {
     // a card from GitHub is never a person: no avatar, no menu
     const gh = (m as ChatMsg).gh;
-    if (gh) return <FeedCardRow key={m.id} m={m} card={gh.card} repo={gh.repo} />;
+    if (gh) return <FeedGroup key={m.id} repo={gh.repo} items={[{ m, card: gh.card }]} />;
     // a leave card (ADR 0043) is the house speaking, like a GitHub card: no avatar, no menu
     const lv = (m as ChatMsg).lv;
     if (lv) return <LeaveCardRow key={m.id} at={m.at} text={m.text} status={lv.status} />;
@@ -1849,15 +1855,24 @@ export function ChatPanel({
               {lines.map((m, idx) => {
                 const divider =
                   dividerId > 0 && m.id >= dividerId && (idx === 0 || (lines[idx - 1]?.id ?? 0) < dividerId);
+                const newDay = idx === 0 || dayKey(lines[idx - 1]?.at ?? 0) !== dayKey(m.at);
+                const news = (x: Line) => (x as ChatMsg).gh;
+                // GitHub news in a row from one repository is one block; it is drawn at its first card
+                if (joinsBlock(lines as ChatMsg[], idx, dividerId)) return null;
+                const block = news(m) ? blockFrom(lines as ChatMsg[], idx, dividerId) : [m];
                 return (
                   <Fragment key={m.id}>
-                    {(idx === 0 || dayKey(lines[idx - 1]?.at ?? 0) !== dayKey(m.at)) && <DayLine at={m.at} />}
+                    {newDay && <DayLine at={m.at} />}
                     {divider && (
                       <li class="newline">
                         <span>ยังไม่ได้อ่าน</span>
                       </li>
                     )}
-                    {renderLine(m)}
+                    {news(m) ? (
+                      <FeedGroup repo={news(m)!.repo} items={block.map((x) => ({ m: x, card: news(x)!.card }))} />
+                    ) : (
+                      renderLine(m)
+                    )}
                   </Fragment>
                 );
               })}

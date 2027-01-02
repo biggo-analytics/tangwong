@@ -178,7 +178,9 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
         </>
       )}
       {house.speechEnabled.value && <Transcript house={house} onPick={onPick} />}
-      {house.speechEnabled.value && <MeetingReview house={house} />}
+      {(house.speechEnabled.value || (room?.lineReview && house.role.value === 'owner')) && (
+        <MeetingReview house={house} />
+      )}
       <label>
         ย้อนดูแชทห้องนี้{lines.length > 0 && 'และบทถอดเสียง'}
         <select value={mins} onChange={(e) => setMins(Number(e.currentTarget.value))}>

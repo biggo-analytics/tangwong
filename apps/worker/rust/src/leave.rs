@@ -3,6 +3,8 @@
 //!
 //! Dates are days since 1970-01-01 and times are minutes since midnight. Holidays and stored requests come through the
 //! scratch buffer, so a kernel answers a negative number when a count does not fit in it.
+mod away;
+
 use crate::{
     dates::{year, Work},
     with_buffer,

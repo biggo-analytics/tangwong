@@ -12,11 +12,12 @@ export async function providerStatus(url: string, init: RequestInit): Promise<nu
   return res.status;
 }
 
+export type Send = typeof providerJson;
 /** Limit bytes as read, including responses with no length header or with compression. */
-export async function providerJson(url: string, init: RequestInit = {}) {
+export async function providerJson(url: string, init: RequestInit = {}, max = MAX_JSON_BYTES) {
   const res = await request(url, init);
   const { status, ok, body } = res;
-  if (!ok || !body || Number(res.headers.get('Content-Length')) > MAX_JSON_BYTES) {
+  if (!ok || !body || Number(res.headers.get('Content-Length')) > max) {
     await body?.cancel().catch(() => undefined);
     return { status, ok, data: null };
   }
@@ -27,7 +28,7 @@ export async function providerJson(url: string, init: RequestInit = {}) {
   for await (const chunk of body) {
     bytes += chunk.byteLength;
     // Breaking out of the stream iterator cancels the unread remainder.
-    if (bytes > MAX_JSON_BYTES) return { status, ok, data: null };
+    if (bytes > max) return { status, ok, data: null };
     text += decoder.decode(chunk, { stream: true });
   }
   const data: unknown = JSON.parse(text + decoder.decode());

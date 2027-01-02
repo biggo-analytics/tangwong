@@ -5,7 +5,6 @@ import * as A from './art.js';
 import {
   DECOR_BY_ID,
   DECOR_CATS,
-  DECOR_CREDIT,
   type DecorCat,
   decorSolid,
   decorStyle,
@@ -64,7 +63,6 @@ for (const [b, k] of buttons) {
 }
 all.setAttribute('aria-pressed', 'true');
 q.oninput = render;
-document.querySelector('.credit')!.textContent = DECOR_CREDIT;
 render();
 
 // a sample living room / office corner: wall, wooden floor, and items placed by id at (x, base)

@@ -1,5 +1,5 @@
 import { meetInitial, meetView } from '@tangwong/meeting';
-import { DEFAULT_LOOK } from '@tangwong/protocol';
+import { CO_OWNER_ROLE_ID, DEFAULT_LOOK } from '@tangwong/protocol';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -500,6 +500,62 @@ it('shows reactions briefly, syncs the whiteboard on entry and detaches both lis
     mesh.closeAll();
     media.stopAll();
   }
+});
+
+it('lets only the linked house owner request a task-only LINE review when speech capture is disabled', async () => {
+  house.status.value = 'open';
+  house.sid.value = 3;
+  house.role.value = 'owner';
+  const preview = vi.spyOn(api, 'previewStandup').mockResolvedValue({
+    header: 'ประชุมทั่วไป',
+    text: 'ส่งรายงาน',
+    canSend: true,
+    clips: 0,
+    speakers: 0,
+    partial: false,
+    revision: 'a'.repeat(43),
+  });
+  const send = vi.spyOn(api, 'sendStandup').mockResolvedValue({ ok: true, sent: true });
+  hud('standup');
+  click('เครื่องมือประชุม');
+  expect(host.querySelector('.mt-range')).toBeNull();
+  act(() => {
+    house.role.value = 'member';
+    house.memberRoles.value = { [house.uid]: [CO_OWNER_ROLE_ID] };
+    house.meet.value = { ...house.meet.value!, lineReview: true };
+  });
+  await act(() => vi.dynamicImportSettled());
+  expect(house.isCoOwner()).toBe(true);
+  expect(host.querySelector('.mt-range')).toBeNull();
+  act(() => {
+    house.memberRoles.value = {};
+    house.role.value = 'owner';
+  });
+  await act(() => vi.dynamicImportSettled());
+  expect(preview).not.toHaveBeenCalled();
+  expect(host.querySelector('.su-transcript')).toBeNull();
+  click('ตรวจสรุปก่อนส่งกลุ่ม LINE');
+  await act(() => Promise.resolve());
+  expect(preview).toHaveBeenCalledExactlyOnceWith(
+    'home',
+    expect.objectContaining({ room: 'meet', sid: 3, action: 'meeting-preview', provider: 'line' }),
+  );
+  const dialog = document.querySelector('.su-review')!;
+  expect(dialog.querySelector('textarea')?.value).toBe('ส่งรายงาน');
+  expect(dialog.querySelector('.su-ai')).toBeNull();
+  expect(dialog.textContent).toContain('ส่งไป LINE');
+  expect(send).not.toHaveBeenCalled();
+  act(() => {
+    // The private review panel remains available when speech is on.
+    house.speechEnabled.value = true;
+    house.role.value = 'member';
+  });
+  expect(document.querySelector('.su-review')).toBeNull();
+  act(() => {
+    house.role.value = 'owner';
+  });
+  expect(button('ตรวจสรุปก่อนส่งกลุ่ม LINE')).toBeDefined();
+  expect(document.querySelector('.su-review')).toBeNull();
 });
 
 it.each([true, false])(

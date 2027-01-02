@@ -459,6 +459,22 @@ export async function pickSection(page: Page, section: string) {
   await bar.getByRole('menuitemradio', { name: named }).click();
 }
 
+/** Open the calendar, and wait until the house has told what is in it. */
+export async function openCalendar(page: Page): Promise<Locator> {
+  await openSection(page, 'นัด', 'ปฏิทิน');
+  const cal = page.locator('.cal');
+  await expect(cal.locator('.cal-view')).toHaveAttribute('aria-busy', 'false');
+  return cal;
+}
+
+/** Go on by month in the open calendar until this day (yyyy-mm-dd) is in view. */
+export async function goToDay(cal: Locator, day: string): Promise<Locator> {
+  const cell = cal.locator(`.cal-cell[data-day="${day}"]:not(.out), .cal-dday[data-day="${day}"]:not(.out)`);
+  for (let i = 0; i < 3 && !(await cell.count()); i++) await cal.getByRole('button', { name: 'ถัดไป' }).click();
+  await expect(cal.locator('.cal-view')).toHaveAttribute('aria-busy', 'false');
+  return cell;
+}
+
 /** นัด → ประชุม → the way in the card offers first. */
 export async function joinMeeting(page: Page) {
   await openSection(page, 'นัด', 'ประชุม');

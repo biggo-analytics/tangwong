@@ -42,7 +42,7 @@ import { covered } from '../lib/covered';
 import { dndNote, dndOn } from '../lib/dnd';
 import { entryPlan } from '../lib/entry-plan';
 import { freshMembers } from '../lib/fresh-members';
-import { HouseSession, takeOverNext } from '../lib/house';
+import { HouseSession, type LeaveGoal, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
@@ -76,7 +76,7 @@ import { BoardSetCard } from './BoardSetCard';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
 import { CallerCard } from './CallerCard';
 import { CarHud } from './CarHud';
-import { ConfirmButton, Icon, Modal, type Panel, PanelContext, Portrait } from './common';
+import { ConfirmButton, Icon, Modal, OffMark, type Panel, PanelContext, Portrait } from './common';
 import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
@@ -132,6 +132,7 @@ const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
 const FridgeMenu = lazyOf(() => import('./FridgeMenu').then((m) => m.FridgeMenu), null);
 const DrawGuessModal = lazyOf(() => import('./DrawGuessModal').then((m) => m.DrawGuessModal), null);
 const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
+const OffLine = lazyOf(() => import('./OffDays').then((m) => m.OffLine), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 
 import { parseTaskParam } from './tasks/link';
@@ -444,6 +445,13 @@ function TalkRow(p: { talking: () => boolean; row: (talking: boolean) => Compone
   return <>{p.row(p.talking())}</>;
 }
 
+/** Put the chat away at the moment `screen` opens (and each time it changes to another one). */
+function useCloseAsOpens(screen: unknown, close: () => void) {
+  useEffect(() => {
+    if (screen) close();
+  }, [screen]);
+}
+
 function GameScreen(p: {
   table: string;
   houseId: string;
@@ -598,7 +606,7 @@ function HouseShell({ view }: { view: HouseView }) {
   // the leave form (ADR 0043): in the “อื่น ๆ” menu and as /ลา once the house uses it (or for who may set it up)
   const leaveBadge = house.lvBadge.value;
   const leaveOn = leaveBadge.on || house.can('forms');
-  const openLeave = (at: number | 'inbox' | 'form') => {
+  const openLeave = (at: LeaveGoal) => {
     house.openLeave.value = at;
     modal.value = 'leave';
   };
@@ -703,6 +711,11 @@ function HouseShell({ view }: { view: HouseView }) {
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  /** Going to another screen puts the chat panel away, so it never stays on top of it. */
+  const closeChat = () => {
+    chatOpen.value = false;
+    house.chatOpen = false;
+  };
   // "ระหว่างที่คุณไม่อยู่": once per visit, after the welcome data is in, when I was away for over 3 hours and something happened
   const awayDone = useRef(false);
   const awayReady = house.status.value === 'open';
@@ -925,6 +938,7 @@ function HouseShell({ view }: { view: HouseView }) {
           const person = house.roster.peek().find((p) => p.uid === uid);
           if (person) return askTalk(person.sid);
         }
+        if (tab === 'cal') return goNotice({ k: 'cal', id: 0 });
         openActivity(tab);
       },
       onGameTag: (t) => tagRef.current?.(t),
@@ -1097,21 +1111,20 @@ function HouseShell({ view }: { view: HouseView }) {
     (display === 'map' || display === 'office') &&
     !house.area.value &&
     (house.map.value === 'v1' || house.layout.value.rooms.some((r) => r.meet));
-  useEffect(() => {
-    if (!world || !showProjects) return;
-    let active = true;
-    let stop: (() => void) | undefined;
-    void import('../world/project-lamps').then(
-      ({ projectLamps }) => {
-        if (active) stop = projectLamps(house, world);
-      },
-      () => {}, // Losing the optional indicators must leave the map usable offline.
-    );
-    return () => {
-      active = false;
-      stop?.();
-    };
-  }, [house, world, showProjects]);
+  useEffect(
+    () =>
+      world && showProjects
+        ? optional(import('../world/project-lamps'), (m) => m.projectLamps(house, world))
+        : undefined,
+    [house, world, showProjects],
+  );
+  // who is on leave, and holidays (ADR 0058): fetched only while something is off in the coming days
+  const someOff = house.offDays.value.length > 0;
+  useEffect(
+    () => (world && someOff ? optional(import('./OffDays'), (m) => m.watchOff(house, members, world)) : undefined),
+    [house, world, someOff],
+  );
+  const offLine = house.off.value.line && <OffLine house={house} onOpen={() => goNotice({ k: 'cal', id: 0 })} />;
   // a panel or dialog takes the screen: the song list closes (it floats above everything), the music plays on
   const covering = modal.value !== null || !!activityTab.value;
   useEffect(() => {
@@ -2223,6 +2236,19 @@ function HouseShell({ view }: { view: HouseView }) {
     },
     [],
   );
+  // Each screen closes the chat as it opens, and only then: chat opened afterwards (a message from a card) stays.
+  // The break reminder opens by itself, so it leaves the chat alone.
+  const page = modal.value === 'break' ? null : modal.value;
+  useCloseAsOpens(page, closeChat);
+  // the menus of the bottom bar too; the bell hangs from the top bar and leaves the chat as it is
+  useCloseAsOpens(pop.value === 'bell' ? null : pop.value, closeChat);
+  useCloseAsOpens(activityTab.value, closeChat);
+  useCloseAsOpens(callOpen.value, closeChat);
+  useCloseAsOpens(meetingOpen, closeChat);
+  useCloseAsOpens(table.value, closeChat);
+  useCloseAsOpens(profileOpen.value, closeChat);
+  useCloseAsOpens(decorOpen, closeChat);
+  useCloseAsOpens(buildOpen, closeChat);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({
     privacy,
@@ -2291,6 +2317,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!w) return;
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
     if (modal.peek() === 'meet') modal.value = null;
+    closeChat();
     if (homeFirst(() => enterMeeting(mode, zoneId))) return;
     w.visitLevel(null);
     const inside = w.zone.value.id === zoneId;
@@ -2371,6 +2398,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   {media.fx.value && <FxBadge fx={media.fx.value} />}
                 </b>
                 <span>
+                  <OffMark house={house} uid={self.uid} />
                   {talking ? 'กำลังพูด' : label.value || STATUS_TEXT[status.value]}
                   {spotOf(zone.id) ? ` · ${spotOf(zone.id)}` : ''}
                 </span>
@@ -2408,6 +2436,7 @@ function HouseShell({ view }: { view: HouseView }) {
             {e.fx && <FxBadge fx={e.fx} />}
           </b>
           <span>
+            <OffMark house={house} uid={e.uid} />
             {talking ? 'กำลังพูด' : e.label || (STATUS_TEXT[e.status] ?? '')}
             {e.call ? ' · ในคอล' : ''}
             {spotOf(e.zone) ? ` · ${spotOf(e.zone)}` : ''}
@@ -2987,6 +3016,7 @@ function HouseShell({ view }: { view: HouseView }) {
               {navButtons('')}
             </nav>
             <div class="side-scroll" ref={sideRef}>
+              {offLine}
               <NextEvent house={house} onOpen={(id) => goNotice({ k: 'events', id })} />
               <div class="side-h">
                 <h2>ห้อง</h2>
@@ -3042,6 +3072,7 @@ function HouseShell({ view }: { view: HouseView }) {
                         <div class="pinfo">
                           <b>{m.name}</b>
                           <span>
+                            <OffMark house={house} uid={m.uid} />
                             {house.house.value?.owner === m.uid
                               ? 'เจ้าของบ้าน'
                               : house.isCoOwner(m.uid)
@@ -3178,6 +3209,7 @@ function HouseShell({ view }: { view: HouseView }) {
               </>
             }
             house={house}
+            off={offLine}
             media={media}
             mesh={mesh}
             rooms={[...sharedZones, ...privZones]
@@ -3190,7 +3222,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   meeting,
                   name:
                     room?.priv && room.owner
-                      ? plateText(room)
+                      ? house.named(plateText(room), room.owner)
                       : id === 'yard' && layoutNow.corridors.length
                         ? home.fused || !home.base
                           ? 'ทางเดิน'
@@ -4471,6 +4503,22 @@ function HouseShell({ view }: { view: HouseView }) {
   );
 }
 
+/** Start a part of the map that loads on its own. Losing it must leave the map usable offline. */
+function optional<M>(load: Promise<M>, start: (m: M) => () => void) {
+  let active = true;
+  let stop: (() => void) | undefined;
+  load.then(
+    (m) => {
+      if (active) stop = start(m);
+    },
+    () => {},
+  );
+  return () => {
+    active = false;
+    stop?.();
+  };
+}
+
 let marksFor: MeetView | null = null;
 let marksCache: MeetMarks | null = null;
 /** What the map draws over avatars in the meeting room; rebuilt only when the meeting changes. */
@@ -4561,7 +4609,10 @@ function PersonMenu(props: {
         <Portrait pid={pidOf(e.uid)} />
         <div>
           <b>{e.name}</b>
-          <span>{roleLabel(h, e.uid, 'เจ้าของบ้าน') || 'สมาชิก'}</span>
+          <span>
+            <OffMark house={h} uid={e.uid} />
+            {roleLabel(h, e.uid, 'เจ้าของบ้าน') || 'สมาชิก'}
+          </span>
           {owed && <span class="pp-owe">{owed}</span>}
         </div>
         <button type="button" class="icon-btn" aria-label="ปิด" onClick={props.onClose}>

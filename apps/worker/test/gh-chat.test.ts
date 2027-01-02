@@ -1,8 +1,8 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import type { FeedHit, SpaceServerMsg } from '@tangwong/protocol';
+import { type ChatMsg, type FeedHit, HIST_PAGE, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
-import { type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { api, type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
 const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
 const stub = (id: string) => env.SPACE.get(env.SPACE.idFromName(id));
@@ -268,4 +268,104 @@ it('gives an older house the new tables when its object wakes', async () => {
       .map((r) => r.name);
   });
   expect(left).toEqual(expect.arrayContaining(['gh_chat_cards', 'gh_chat_feeds', 'gh_house_repos']));
+});
+
+it('tells the owner alone whether the list was fetched and where to allow more repositories', async () => {
+  const a = await signup('เจ้าของ5');
+  const b = await signup('สมาชิก5');
+  const { id } = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, id);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  const cb = await open(id, b.cookie);
+  await cb.next('welcome');
+
+  // not fetched yet: no `pulled`, so the screen shows the first look
+  gh(ca, { op: 'state' });
+  const first = (await ca.next('gh.state')).state;
+  expect(first.pulled).toBeUndefined();
+  expect(first.offered).toBeUndefined();
+
+  // fetched, and nothing new came of it: the list is empty but `pulled` says it was asked
+  await runInDurableObject(stub(id), (_i, s) => {
+    s.storage.sql.exec(
+      'INSERT INTO gh_house_repos(repo, installation, uid, at) VALUES (?, ?, ?, ?)',
+      'acme/web',
+      '7',
+      a.uid,
+      Date.now(),
+    );
+  });
+  expect(await stub(id).ghHomeStage(a.uid, [{ id: 'acme/web', installation: '7' }])).toBe(true);
+  gh(ca, { op: 'state' });
+  const none = (await ca.next('gh.state')).state;
+  expect(none.pulled).toBe(true);
+  expect(none.offered).toBeUndefined();
+
+  // the install page is kept once known and goes to the owner only
+  await runInDurableObject(stub(id), (i) => {
+    (i as unknown as { setKv(k: string, v: string): void }).setKv(
+      'gh:install',
+      'https://github.com/apps/tangwong-test/installations/new',
+    );
+  });
+  gh(ca, { op: 'state' });
+  expect((await ca.next('gh.state')).state.install).toBe('https://github.com/apps/tangwong-test/installations/new');
+  gh(cb, { op: 'state' });
+  const other = (await cb.next('gh.state')).state;
+  expect(other.install).toBeUndefined();
+  expect(other.pulled).toBeUndefined();
+});
+
+it('has no made-up news without E2E_FAKE_TEAM: the route is not there and the state does not offer it', async () => {
+  const a = await signup('เจ้าของ6');
+  const { id } = await newHouse(a.cookie);
+  const res = await api(`/api/houses/${id}/github/fake-news`, {
+    cookie: a.cookie,
+    body: { repo: 'acme/web', part: 'sample' },
+  });
+  expect(res.status).toBe(404);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  gh(ca, { op: 'state' });
+  expect((await ca.next('gh.state')).state.sample).toBeUndefined();
+});
+
+it('keeps every GitHub card as room history, page by page', async () => {
+  const a = await signup('เจ้าของประวัติ');
+  const { id } = await newHouse(a.cookie);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  ca.send({ t: 'ch.add', name: 'ci', members: [], open: true });
+  const ch = (await ca.next('ch')).channel.id;
+  await runInDurableObject(stub(id), (_i, s) => {
+    s.storage.sql.exec(
+      'INSERT INTO gh_house_repos(repo, installation, uid, at) VALUES (?, ?, ?, ?)',
+      'acme/web',
+      '7',
+      a.uid,
+      Date.now(),
+    );
+  });
+  gh(ca, { op: 'add', ch, repo: 'acme/web' });
+  await ca.next('gh.state');
+  // more than one page; the cards of earlier minutes are aged so the limit a minute does not stop the next ones
+  const total = 75;
+  for (let n = 1; n <= total; n++) {
+    await stub(id).teamGithubHook('7', 'acme/web', `d${n}`, hit('acme/web', n));
+    if (n % 10 === 0)
+      await runInDurableObject(stub(id), (_i, s) => {
+        s.storage.sql.exec('UPDATE chat SET at = at - 120000');
+      });
+  }
+  ca.send({ t: 'ch.sync', id: ch });
+  const latest = (await ca.next('ch.chats')).msgs;
+  expect(latest).toHaveLength(HIST_PAGE);
+  expect(latest.at(-1)?.gh?.card.title).toBe(`PR #${total}`);
+  ca.send({ t: 'hist', ch, before: latest[0]!.id });
+  const older = await ca.next('hist');
+  expect(older.before).toBe(false);
+  expect(older.msgs.map((m) => (m as ChatMsg).gh?.card.title)).toEqual(
+    Array.from({ length: total - HIST_PAGE }, (_, i) => `PR #${i + 1}`),
+  );
 });

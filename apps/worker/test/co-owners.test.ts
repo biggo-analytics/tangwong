@@ -88,6 +88,7 @@ it('keeps private channels, files, ownership, billing and role definitions outsi
     ['roles', { name: 'ทดสอบ', color: '#4a4fe0', perms: ['assign'] }],
     ['roles/decorator/delete', {}],
     ['subscription', {}],
+    ['line/link', {}],
     ['line/unlink', {}],
   ] as const)
     expect((await api(`${path}/${route}`, { cookie, body })).status).toBe(403);

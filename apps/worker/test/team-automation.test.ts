@@ -3,7 +3,7 @@ import type { AutomationRule, ProviderData } from '@tangwong/protocol/team';
 import { afterEach, expect, it, vi } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
 import { applySource, matchingRefs } from '../src/team-automation';
-import { invalidateTeam, refreshSource, type TeamHost, teamRequest } from '../src/team-service';
+import { invalidateTeam, oldBoards, refreshSource, type TeamHost, teamRequest } from '../src/team-service';
 import { pendingSources, readProject, reserveSource, saveProject, sources } from '../src/team-store';
 
 const owner = `u${'1'.repeat(20)}`;
@@ -315,6 +315,38 @@ it('follows the scheduled SQL refresh path, revokes a demoted administrator mid-
     invalidateTeam(host, zone, 'trello', 'delivery');
     expect(pendingSources(host.sql, Date.now() + 4000)).toHaveLength(0);
     expect(read).toHaveBeenCalledOnce();
+  }));
+
+it('finds a change when the calendar reads the board again, and not once more when its webhook comes later', () =>
+  fixture(async (host) => {
+    await refresh(host, data([]));
+    const row = { id: card.id, shortLink: '12345678', idList: list, idBoard: board, name: card.title };
+    const posts = vi.fn(delivered);
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.startsWith('https://slack.com/')
+        ? posts()
+        : Response.json({
+            id: board,
+            shortLink: '12341234',
+            name: 'test',
+            closed: false,
+            lists: [{ id: list, name: 'inbox', idBoard: board }],
+            cards: [{ ...row, due: null, idMembers: [] }],
+            members: [],
+            checklists: [],
+          }),
+    );
+    // it was read a moment ago, and the calendar shows that
+    expect(oldBoards(host, [zone], 15_000)).toEqual([]);
+    const old = oldBoards(host, [zone], 15_000, Date.now() + 20_000);
+    expect(old).toHaveLength(1);
+    await refreshSource(host, old[0]!);
+    const found = history(host);
+    expect(found.map((h) => [h.rule, h.refs, h.status])).toEqual([[1, ['12345678'], 'sent']]);
+    invalidateTeam(host, zone, 'trello', 'later');
+    await refreshSource(host, pendingSources(host.sql, Date.now() + 4000)[0]!);
+    expect(history(host)).toEqual(found);
+    expect(posts).toHaveBeenCalledOnce();
   }));
 
 it('checks the live room again after reserving a batch', () =>

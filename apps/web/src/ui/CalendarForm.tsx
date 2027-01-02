@@ -1,5 +1,12 @@
-import type { CalAnswer, CalDraft, CalItem, CalScope, Member } from '@tangwong/protocol';
-import { CAL_GUESTS_MAX, CAL_NOTE_MAX, CAL_PLACE_MAX, CAL_REMIND, CAL_TITLE_MAX } from '@tangwong/protocol/calendar';
+import type { CalAnswer, CalDraft, CalEntry, CalItem, CalScope, Member } from '@tangwong/protocol';
+import {
+  CAL_ALSO,
+  CAL_GUESTS_MAX,
+  CAL_NOTE_MAX,
+  CAL_PLACE_MAX,
+  CAL_REMIND,
+  CAL_TITLE_MAX,
+} from '@tangwong/protocol/calendar';
 import { calClock, calPlus, calRemindText, calWeekday } from '@tangwong/protocol/calendar-words';
 import { daysBetween } from '@tangwong/protocol/task-logic';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -7,8 +14,10 @@ import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import '../styles/calendar-form.css';
 import { loadAgenda } from './calendar/agenda';
+import { Off } from './calendar/Bits';
 import { type Spot, tryTo } from './calendar/data';
 import { Finder } from './calendar/Finder';
+import { isAway, meets } from './calendar/look';
 import { Repeat } from './calendar/Repeat';
 import { Icon, Modal } from './common';
 import { DatePick, Pick, Row, Switch } from './LeaveKit';
@@ -54,6 +63,8 @@ export function CalendarForm(p: {
   /** Open with the search for a time. */
   find?: boolean;
   now: string;
+  /** Ask for leave at this time in place of an appointment, in a house that uses the form. */
+  onLeave?: ((at: Spot) => void) | undefined;
   onClose: () => void;
   onDone: (day?: string) => void;
 }) {
@@ -89,7 +100,23 @@ export function CalendarForm(p: {
   const guests = d.guests ?? [];
   const others = p.members.filter((m) => m.uid !== (item?.uid ?? house.uid));
   const off = new Map(mine?.days.holidays.map((h) => [h.day, h.name]));
+  const holiday = [...off].find(([day]) => day >= d.day && day <= last)?.[1];
   const work = { week: mine?.days.week ?? [1, 2, 3, 4, 5], holidays: [...off.keys()] };
+
+  // whoever picks the day and the people sees who of them is on leave then; afterwards the details say the same
+  const [then, setThen] = useState<CalEntry[]>([]);
+  useEffect(() => {
+    if (!online || !meet) return;
+    let live = true;
+    void tryTo(house, { op: 'view', from: d.day, to: last, also: [...CAL_ALSO] }).then(
+      (got) => live && typeof got !== 'string' && got.is === 'view' && setThen(got.view.rows),
+    );
+    return () => {
+      live = false;
+    };
+  }, [online, meet, d.day, last]);
+  const who = [item?.uid ?? house.uid, ...guests];
+  const away = meet && <Off off={then.filter((x) => isAway(x, who, d.all) && meets({ ...d, k: d.kind }, x))} />;
 
   /** Another day: a rule of one weekday goes along. */
   const goTo = ({ day, t1 }: Spot) => {
@@ -144,6 +171,15 @@ export function CalendarForm(p: {
             >
               วันสำคัญ
             </button>
+            {p.onLeave && !p.find && (
+              <button
+                type="button"
+                onClick={() => p.onLeave?.({ day: d.day, ...(timed && { t1, mins }) })}
+                aria-haspopup="dialog"
+              >
+                ขอลา
+              </button>
+            )}
           </fieldset>
         )}
         <input
@@ -171,6 +207,7 @@ export function CalendarForm(p: {
                   />
                 </>
               )}
+              {holiday && <span class="cal-to">ตรงกับวันหยุด {holiday}</span>}
             </Row>
             {timed && (
               <Row label="เวลา" icon="clock">
@@ -212,6 +249,7 @@ export function CalendarForm(p: {
                 onChange={(rule) => setD(({ rule: _rule, ...was }) => ({ ...was, ...(rule && { rule }) }))}
               />
             )}
+            {one && away}
           </div>
         </section>
         {meet && !one && (
@@ -244,6 +282,7 @@ export function CalendarForm(p: {
                   />
                 </Row>
               )}
+              {away}
               {!d.all && guests.length > 0 && (
                 <div class="cal-chips">
                   {guests.map((uid) => {

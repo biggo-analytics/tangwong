@@ -117,7 +117,7 @@ it('shows who is on leave, and which kind only when the house says so', async ()
   const away = { k: 'leave', id: `${s.mod.uid} ${day}`, title: 'มด ลา', day, days: 2, uid: s.mod.uid };
   const half = {
     ...away,
-    id: `${s.mod.uid} ${later(day, 7)}`,
+    id: `${s.mod.uid} ${later(day, 7)} pm`,
     title: 'มด ลา ครึ่งบ่าย',
     day: later(day, 7),
     days: undefined,
@@ -129,7 +129,7 @@ it('shows who is on leave, and which kind only when the house says so', async ()
   await told(s.cm, 'ok');
   const hours = {
     ...away,
-    id: `${s.mod.uid} ${later(day, 8)}`,
+    id: `${s.mod.uid} ${later(day, 8)} 13:00`,
     day: later(day, 8),
     days: undefined,
     t1: 780,

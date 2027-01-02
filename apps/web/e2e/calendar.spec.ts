@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, openSection, pickSection, twoInHouse } from './helpers';
+import { closePeople, goToDay, openCalendar, pickSection, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -18,23 +18,9 @@ function wednesday() {
 /** "6 ม.ค." */
 const short = (iso: string) => `${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
 
-/** Open the calendar, and wait until the house has told what is in it. */
-async function openCalendar(p: Page): Promise<Locator> {
-  await openSection(p, 'นัด', 'ปฏิทิน');
-  const cal = p.locator('.cal');
-  await expect(cal.locator('.cal-view')).toHaveAttribute('aria-busy', 'false');
-  return cal;
-}
-/** Go on by month until the day is in view. */
-async function goTo(cal: Locator, day: string) {
-  const cell = cal.locator(`.cal-cell[data-day="${day}"]:not(.out), .cal-dday[data-day="${day}"]:not(.out)`);
-  for (let i = 0; i < 3 && !(await cell.count()); i++) await cal.getByRole('button', { name: 'ถัดไป' }).click();
-  await expect(cal.locator('.cal-view')).toHaveAttribute('aria-busy', 'false');
-  return cell;
-}
 /** A new entry that starts from a day of the month. Bars lie over the middle of a day, its number is free. */
 async function newOn(cal: Locator, day: string): Promise<Locator> {
-  await (await goTo(cal, day)).click({ position: { x: 14, y: 14 } });
+  await (await goToDay(cal, day)).click({ position: { x: 14, y: 14 } });
   await cal.locator('.cal-daypop').getByRole('button', { name: 'นัดใหม่' }).click();
   const form = cal.page().locator('.cal-form');
   await expect(form).toBeVisible();
@@ -181,7 +167,7 @@ test('on a phone the days are dots over a list, and an important date is there f
   const cal = await openCalendar(a);
   // a week has no room here
   await expect(cal.getByRole('tab')).toHaveText(['เดือน', 'วัน', 'รายการ']);
-  await (await goTo(cal, day)).click();
+  await (await goToDay(cal, day)).click();
   await cal.getByRole('button', { name: 'เพิ่มในวันนี้' }).click();
   const form = a.locator('.cal-form');
   await form.getByRole('button', { name: 'วันสำคัญ' }).click();

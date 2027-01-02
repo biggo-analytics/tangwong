@@ -9,7 +9,8 @@ export type TeamProps = {
   house: HouseSession;
   members: Member[];
   zone: string;
-  initial?: 'dashboard' | 'work';
+  /** The tool that it opens at. The first ones have links; the calendar of the house goes to the rest (ADR 0058). */
+  initial?: 'dashboard' | 'work' | 'calendar' | 'content' | 'leave' | 'trello';
   task?: string;
   enter?: (zone: string) => void;
   talk?: (sid: number) => void;

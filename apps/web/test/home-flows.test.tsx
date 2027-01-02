@@ -442,23 +442,58 @@ it('ignores a late profile update after closing the editor and signing out', asy
   expect(host.querySelector('[autocomplete=nickname]')).not.toBeNull();
 });
 
-it('restricts LINE group actions to staff and asks for confirmation before unlinking', async () => {
+it('restricts LINE linking to the owner, confirms unlinking and never shows a spent code again', async () => {
   const house = 'abcdefghij';
   vi.spyOn(api, 'line')
     .mockResolvedValueOnce({ enabled: true, linked: false })
-    .mockResolvedValue({ enabled: true, linked: true });
-  vi.spyOn(api, 'lineLink').mockResolvedValue({ code: '123456', expiresInMin: 30 });
+    .mockResolvedValueOnce({ enabled: true, linked: true })
+    .mockResolvedValue({ enabled: true, linked: false });
+  vi.spyOn(api, 'lineLink')
+    .mockResolvedValueOnce({ code: 'ABC234', expiresInMin: 30 })
+    .mockResolvedValue({ code: 'XYZ567', expiresInMin: 30 });
   const unlink = vi.spyOn(api, 'lineUnlink').mockResolvedValue({});
-  await mount(<LineGroupLink house={house} staff={false} />);
+  await mount(<LineGroupLink house={house} owner={false} />);
+  expect(host.textContent).toContain('เฉพาะเจ้าของบ้าน');
   expect(button('ผูกกลุ่ม LINE')).toBeUndefined();
-  await mount(<LineGroupLink house={house} staff />);
+  await mount(<LineGroupLink house={house} owner />);
   await click('ผูกกลุ่ม LINE');
-  expect(host.querySelector('.code')?.textContent).toContain('123456');
+  expect(host.querySelector('.code')?.textContent).toContain('ABC234');
   await click('เช็กสถานะ');
   await click('เลิกผูก');
   expect(unlink).not.toHaveBeenCalled();
   await click('เลิกผูกเลย?');
   expect(unlink).toHaveBeenCalledExactlyOnceWith(house);
+  await settle();
+  expect(host.querySelector('.code')).toBeNull();
+  await click('ผูกกลุ่ม LINE');
+  expect(host.querySelector('.code')?.textContent).toContain('XYZ567');
+});
+
+it('lets the owner retry a failed status check and renews the expiry window when replacing a code', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(api, 'line').mockRejectedValueOnce(offline).mockResolvedValue({ enabled: true, linked: false });
+    vi.spyOn(api, 'lineLink')
+      .mockResolvedValueOnce({ code: 'ABC234', expiresInMin: 30 })
+      .mockResolvedValueOnce({ code: 'XYZ567', expiresInMin: 30 });
+    await mount(<LineGroupLink house="abcdefghij" owner />);
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('ตรวจสถานะบอทไม่ได้');
+    await click('เช็กสถานะ');
+    await click('ผูกกลุ่ม LINE');
+    const minutes = (n: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(n * 60000);
+      });
+    await minutes(20);
+    await click('ขอรหัสใหม่');
+    await minutes(10);
+    expect(host.querySelector('.code')?.textContent).toContain('XYZ567');
+    await minutes(20);
+    expect(host.querySelector('.code')).toBeNull();
+    expect(button('ผูกกลุ่ม LINE')).toBeDefined();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('offers the versioned Mac installer only when a release is configured, outside the Apple shell', async () => {

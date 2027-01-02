@@ -1,4 +1,5 @@
 import type { CalAction, CalAnswer, CalEntry, CalItem, Member } from '@tangwong/protocol';
+import { CAL_ALSO } from '@tangwong/protocol/calendar';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,6 +53,8 @@ const SYNC: CalEntry = {
 const LEAVE: CalEntry = { k: 'leave', id: '3', title: 'ต้น ลา', day: '2027-01-06', days: 2, uid: 'ton' };
 const CARD: CalEntry = { k: 'card', id: '4.9', title: 'ส่งแบบร่าง', day: '2027-01-08', board: 'บอร์ดทีม', who: ['mod'] };
 const NEW_YEAR: CalEntry = { k: 'holiday', id: '2027-01-01', title: 'วันขึ้นปีใหม่', day: '2027-01-01' };
+/** What a page asks for when it goes to other days: with everything that it can show. */
+const viewOf = (from: string, to: string) => ({ op: 'view', from, to, also: [...CAL_ALSO] });
 
 const team: CalItem = {
   id: 7,
@@ -197,7 +200,7 @@ describe('what the calendar shows', () => {
       house.status.value = 'open';
     });
     await rest();
-    expect(asked).toEqual([{ op: 'view', from: '2026-12-28', to: '2027-01-31' }]);
+    expect(asked).toEqual([viewOf('2026-12-28', '2027-01-31')]);
     // each in its week: what takes whole days first, then by the clock
     expect(bars()).toEqual(['วันขึ้นปีใหม่', 'ต้น ลา', 'ส่งแบบร่าง', 'ประชุมทีม', 'ซิงก์งาน']);
     rows = [TEAM];
@@ -211,6 +214,28 @@ describe('what the calendar shows', () => {
     expect(bars()).toEqual(['ประชุมทีม']);
   });
 
+  it('asks again when I come back to it, as from Trello', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const turn = async (on: EventTarget, event: string) => {
+      await act(() => void on.dispatchEvent(new Event(event)));
+      await rest();
+    };
+    await draw();
+    expect(asked).toHaveLength(1);
+    hidden.mockReturnValue(true);
+    await turn(document, 'visibilitychange');
+    expect(asked).toHaveLength(1);
+    rows = [TEAM];
+    hidden.mockReturnValue(false);
+    await turn(document, 'visibilitychange');
+    expect(asked).toHaveLength(2);
+    expect(bars()).toEqual(['ประชุมทีม']);
+    // another window beside this one, which was in sight all the time
+    await turn(window, 'focus');
+    expect(asked).toHaveLength(3);
+    expect(last()).toEqual(viewOf('2026-12-28', '2027-01-31'));
+  });
+
   it('says when it cannot be had, and tries again when I ask', async () => {
     await draw();
     instead = () => null;
@@ -220,7 +245,7 @@ describe('what the calendar shows', () => {
     instead = () => undefined;
     await click('ลองใหม่');
     expect(find('.cal-fail')).toBeNull();
-    expect(last()).toEqual({ op: 'view', from: '2027-02-01', to: '2027-02-28' });
+    expect(last()).toEqual(viewOf('2027-02-01', '2027-02-28'));
   });
 
   it('goes through its views and days with keys, on every keyboard', async () => {
@@ -257,7 +282,7 @@ describe('what the calendar shows', () => {
     for (let n = 0; n < 24; n++) await key('KeyJ');
     expect(title()).toBe('มกราคม 2572');
     const [from, to] = rangeOf('month', '2029-01-04');
-    await vi.waitFor(() => expect(last()).toEqual({ op: 'view', from, to }), 3000);
+    await vi.waitFor(() => expect(last()).toEqual(viewOf(from, to)), 3000);
     // the first ten at once, and where it stopped
     expect(asked).toHaveLength(11);
   });
@@ -432,6 +457,175 @@ describe('an entry', () => {
     await rest();
     expect(told()).toContain('ไม่พบนัดนี้แล้ว อาจถูกลบหรือย้ายไป');
     expect(find('.cal-detail')).toBeNull();
+  });
+});
+
+describe('leave, holidays and the rooms of teams (ADR 0058)', () => {
+  const ON = { on: true, wait: 0, news: 0 };
+  const off = (over: Partial<CalEntry> = {}): CalEntry => ({
+    k: 'leave',
+    id: 'mod 2027-01-04 10:00',
+    title: 'มด ลา',
+    day: '2027-01-04',
+    t1: 600,
+    mins: 120,
+    uid: 'mod',
+    ...over,
+  });
+
+  it('names the holidays of a month on a phone, and takes leave from a day in a house that has the form', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390);
+    await draw();
+    expect(texts('.cal-hols button')).toEqual(['1 ม.ค. วันขึ้นปีใหม่']);
+    expect(find('.cal-dday[data-day="2027-01-01"]').classList.contains('hol')).toBe(true);
+    await click(find('.cal-hols button'));
+    expect(find('.cal-dayl h3').textContent).toBe('ศุกร์ 1 มกราคม');
+    expect(texts('.cal-dayl .cal-row b')).toEqual(['วันขึ้นปีใหม่']);
+    expect(button('ขอลา')).toBeUndefined();
+    await act(() => {
+      house.lvBadge.value = ON;
+    });
+    await click(find('.cal-dday[data-day="2027-01-12"]'));
+    await click('ขอลา');
+    expect(ways.openLeave).toHaveBeenCalledWith({ day: '2027-01-12' });
+    await click('ถัดไป');
+    expect(find('.cal-hols')).toBeNull();
+  });
+
+  it('takes the day, or the time that was picked, along to the leave form', async () => {
+    house.lvBadge.value = ON;
+    await draw();
+    await click(find('.cal-cell[data-day="2027-01-06"]'));
+    await click('ขอลา');
+    expect(ways.openLeave).toHaveBeenLastCalledWith({ day: '2027-01-06' });
+    await click('นัดใหม่');
+    await form();
+    await pick('เวลาเริ่ม', '10:00');
+    await click(find('.cal-form button[aria-label="เวลาจบ"]'));
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => /^12:00/.test(o.textContent!))!,
+    );
+    await click('ขอลา');
+    expect(ways.openLeave).toHaveBeenLastCalledWith({ day: '2027-01-04', t1: 600, mins: 120 });
+  });
+
+  it('says beside an appointment which holiday it is on and who of its people is on leave then', async () => {
+    rows = [
+      TEAM,
+      off(),
+      // over by then, somebody who is not in it, and leave that nobody has agreed to
+      off({ id: 'mod 2027-01-04 13:00', title: 'มด ลาบ่าย', t1: 780 }),
+      off({ id: 'ton 2027-01-04', title: 'ต้น ลา', uid: 'ton' }),
+      off({ id: 'mod 2027-01-04 10:30', title: 'มด ขอลาพักร้อน', t1: 630, wait: true }),
+      { ...NEW_YEAR, day: '2027-01-04', title: 'วันหยุดของบ้าน' },
+    ];
+    look.value = { view: 'list', off: [], mine: false };
+    await draw();
+    await click(find('.cal-row[aria-label^="ประชุมทีม"]'));
+    expect(texts('.cal-detail .cal-line p')).toEqual(['มด ลา 10:00–12:00 น.', 'ตรงกับวันหยุด วันหยุดของบ้าน']);
+  });
+
+  it('says in the form already that the day is a holiday and who of its people is on leave then', async () => {
+    rows = [
+      off(),
+      { ...LEAVE, day: '2027-01-04' },
+      off({ id: 'mod 2027-01-04 09:00', title: 'มด ขอลากิจ', t1: 540, wait: true }),
+      // in the time of an appointment that comes every week
+      off({ id: 'me 2027-01-05 14:00', title: 'ตุ่น ลา', day: '2027-01-05', t1: 840, uid: 'me', mine: true }),
+      SYNC,
+    ];
+    look.value = { view: 'list', off: [], mine: false };
+    const said = () => texts('.cal-form .cal-line p');
+    await draw();
+    await click('นัดใหม่');
+    await form();
+    await rest();
+    // from half past nine for an hour, with nobody in it but me
+    expect(said()).toEqual([]);
+    await pick('ชวน', 'มด');
+    expect(said()).toEqual(['มด ลา 10:00–12:00 น.']);
+    await click(find('.cal-form input[aria-label="ชวนทั้งบ้าน"]'));
+    expect(said()).toEqual(['มด ลา 10:00–12:00 น.', 'ต้น ลา']);
+    await pick('เวลาเริ่ม', '13:00');
+    expect(said()).toEqual(['ต้น ลา']);
+    expect(find('.cal-form').textContent).not.toContain('ตรงกับวันหยุด');
+    await click(find('.cal-form button[aria-label="วันที่"]'));
+    await click('1 ม.ค. 2570 วันขึ้นปีใหม่');
+    expect(said()).toEqual([]);
+    expect(find('.cal-form').textContent).toContain('ตรงกับวันหยุด วันขึ้นปีใหม่');
+    // one time of it has no people to pick, and says it all the same
+    await click('ยกเลิก');
+    await click(find('.cal-row[aria-label^="ซิงก์งาน"]'));
+    await click('แก้ไข');
+    await click(/^เฉพาะครั้งนี้/);
+    await form();
+    await rest();
+    expect(said()).toEqual(['ตุ่น ลา 14:00–16:00 น.']);
+  });
+
+  it('puts leave that waits for me with the questions, and opens its request', async () => {
+    const ask = { title: 'มด ขอลาพักร้อน', req: 5, wait: true } as const;
+    rows = [
+      // asked for afterwards: the day is over, the question is not
+      off({ ...ask, day: '2027-01-01' }),
+      off({ id: 'me 2027-01-12', title: 'ตุ่น ขอลากิจ', day: '2027-01-12', uid: 'me', mine: true, req: 6, wait: 'back' }),
+      off({ id: 'me 2027-01-13', title: 'ตุ่น ขอลาป่วย', day: '2027-01-13', uid: 'me', mine: true, req: 7, wait: true }),
+    ];
+    await draw();
+    await click('ตัวกรองและเครื่องมือ');
+    expect(texts('.cal-side .cal-row b')).toEqual(['มด ขอลาพักร้อน', 'ตุ่น ขอลากิจ']);
+    await click(find('.cal-side .cal-row'));
+    expect(find('.cal-detail header small').textContent).toBe('ลางาน · รอคุณอนุมัติ');
+    await click('ตรวจใบลา');
+    expect(ways.openLeave).toHaveBeenLastCalledWith(5);
+    await click(find('.cal-bar[title="ตุ่น ขอลาป่วย"]'));
+    expect(find('.cal-detail header small').textContent).toBe('ลางาน · รออนุมัติ');
+    await click('เปิดใบลา');
+    expect(ways.openLeave).toHaveBeenLastCalledWith(7);
+  });
+
+  it('shows what a team has with the name of its room, and leads to it there or in Trello', async () => {
+    const at = { day: '2027-01-07', team: 'meet' };
+    const url = 'https://trello.com/c/abc';
+    rows = [
+      { ...at, k: 'trello', id: 'meet.c1', title: 'ตรวจงาน', who: ['mod'], board: 'งานลูกค้า', list: 'กำลังทำ', url },
+      { ...at, k: 'job', id: 'meet.17', title: 'เขียนสรุป', who: ['mod'] },
+      { ...at, k: 'team', id: 'meet.p1', title: 'โพสต์เปิดตัว', t1: 600, mins: 30, list: 'เพจร้าน' },
+      { ...at, k: 'team', id: 'meet.p2', title: 'คุยกับลูกค้า', t1: 660, mins: 30 },
+      { ...at, k: 'leave', id: 'meet.l1', title: 'มด ลา', uid: 'mod' },
+    ];
+    look.value = { view: 'list', off: [], mine: false };
+    await draw();
+    const row = (name: string) => find(`.cal-row[aria-label^="${name}"]`);
+    const open = async (name: string) => {
+      await click(row(name));
+      return find('.cal-detail');
+    };
+    // the room stands where a card has its board
+    expect(row('เขียนสรุป').querySelector('small')!.textContent).toBe('งานของทีม · ห้องประชุม');
+    expect(row('ตรวจงาน').querySelector('small')!.textContent).toBe('การ์ด Trello · งานลูกค้า · กำลังทำ');
+    const card = await open('ตรวจงาน');
+    expect(card.querySelector('header small')!.textContent).toBe('การ์ด Trello · งานลูกค้า · กำลังทำ');
+    expect(card.textContent).toContain('ห้องประชุม');
+    expect(card.querySelector<HTMLAnchorElement>('a.cal-way')!.href).toBe(url);
+    expect(card.querySelector('a.cal-way')!.textContent).toBe('เปิดใน Trello');
+    const tools: string[] = [];
+    for (const name of ['ตรวจงาน', 'เขียนสรุป', 'โพสต์เปิดตัว', 'คุยกับลูกค้า', 'มด ลา']) {
+      await open(name);
+      await click('เปิดพื้นที่ทีม');
+      tools.push(ways.openTab.mock.lastCall![0]);
+    }
+    expect(tools).toEqual([
+      'team:meet/trello',
+      'team:meet:17',
+      'team:meet/content',
+      'team:meet/calendar',
+      'team:meet/leave',
+    ]);
+    // all of Trello can be left out
+    await click('ตัวกรองและเครื่องมือ');
+    await click(find('.cal-layer[data-l="trello"] input'));
+    expect(texts('.cal-list .cal-row b')).not.toContain('ตรวจงาน');
   });
 });
 

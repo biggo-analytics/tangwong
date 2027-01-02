@@ -234,6 +234,6 @@ export function TaskBoards({
   house: HouseSession;
   members: { uid: string; name: string }[];
 }) {
-  bind(house.tasks.openStore(TaskStore), house.uid, members);
+  bind(house.tasks.openStore(TaskStore), house.uid, members, house);
   return <Body open={open} onClose={onClose} />;
 }

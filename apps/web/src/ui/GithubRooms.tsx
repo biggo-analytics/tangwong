@@ -185,6 +185,31 @@ function Feed(props: { house: HouseSession; ch: number; feed: GhRoomFeed; manage
   );
 }
 
+/** Only on a test server (`GhState.sample`): posts made-up news, so the cards can be seen without GitHub. */
+function SampleNews({ house, repo }: { house: HouseSession; repo: string }) {
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try {
+      await api.githubSample(house.id, repo);
+      toast('ส่งแล้ว กดยกเลิกเพื่อกลับไปดูในห้องแชท');
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="ghsample">
+      <button type="button" class="btn" disabled={busy} onClick={() => void send()}>
+        <Icon name="send" />
+        ส่งอัปเดตตัวอย่าง
+      </button>
+      <small>มีเฉพาะเครื่องทดลอง ข่าวขึ้นตามสวิตช์ของ {short(repo)} ถ้าอยากเห็น push ให้เปิดสวิตช์ push ก่อน</small>
+    </div>
+  );
+}
+
 /** In a chat room's settings: the repositories this room hears from, each with its own switches. */
 export function GithubRoomFeeds({ house, room }: { house: HouseSession; room: Channel }) {
   useEffect(() => {
@@ -210,6 +235,7 @@ export function GithubRoomFeeds({ house, room }: { house: HouseSession; room: Ch
           onPick={(repo) => house.send({ t: 'gh', action: { op: 'add', ch: room.id, repo } })}
         />
       )}
+      {gh.sample && !!rm.feeds.length && <SampleNews house={house} repo={rm.feeds[0]!.repo} />}
       {!!rm.feeds.length && (
         <div class="ghlevel">
           <span>แจ้งเตือนฉัน</span>
@@ -226,13 +252,12 @@ export function GithubRoomFeeds({ house, room }: { house: HouseSession; room: Ch
 }
 
 // where GitHub picks the repositories of the app, per house, for when the settings are closed and opened again
-const installAt = new Map<string, string>();
-
-/** In the house settings (owner): the repositories the house may use, and adding more from GitHub. */
 export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: string }) {
   const [busy, setBusy] = useState(false);
+  // pressed step 2: the sign-in tab is open
   const [asked, setAsked] = useState(false);
-  const [install, setInstall] = useState(() => installAt.get(houseId) ?? '');
+  // pressed step 1: the GitHub page is open
+  const [went, setWent] = useState(false);
   const [ticked, setTicked] = useState<string[]>([]);
   const [sure, setSure] = useState('');
   useEffect(() => {
@@ -242,10 +267,18 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
   const reload = () => house.send({ t: 'gh', action: { op: 'state' } });
   // after GitHub: coming back to this tab loads what it offered, without another press
   useEffect(() => {
-    if (!asked) return;
+    if (!asked && !went) return;
     window.addEventListener('focus', reload);
-    return () => window.removeEventListener('focus', reload);
-  }, [asked]);
+    // the tab GitHub used may close without this one hearing of it: ask again for two minutes
+    let left = asked ? 40 : 0;
+    const poll = setInterval(() => {
+      if (left-- > 0) reload();
+    }, 3000);
+    return () => {
+      window.removeEventListener('focus', reload);
+      clearInterval(poll);
+    };
+  }, [asked, went]);
   if (!gh || gh.room || (!gh.canConnect && !gh.repos.length)) return null;
   const start = async () => {
     setBusy(true);
@@ -254,9 +287,8 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
     if (tab) tab.opener = null;
     try {
       const r = await api.githubStart(houseId);
-      setInstall(r.install ?? '');
-      installAt.set(houseId, r.install ?? '');
       setAsked(true);
+      setWent(false);
       if (tab) tab.location.href = r.url;
     } catch (e) {
       tab?.close();
@@ -266,6 +298,11 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
     }
   };
   const offered = gh.offered ?? [];
+  // three looks: nothing fetched yet, fetched with new repositories, fetched with nothing new
+  const fresh = offered.length > 0;
+  const none = !fresh && !!gh.pulled && !went;
+  const one = !fresh && !went;
+  const two = !fresh && went;
   const row = (children: ComponentChildren, key: string) => (
     <div class="nsrow ghrepo" key={key}>
       {children}
@@ -273,7 +310,7 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
   );
   return (
     <SettingGroup title="GitHub">
-      <p class="ghhelp">บ้านอ่านได้อย่างเดียว ใช้ดูข่าว deploy, CI และ PR ในหน้า GitHub ติ๊ก repo ที่อยากเห็นข่าว ถ้ามีติ๊กไว้แล้วให้ติ๊กเพิ่ม</p>
+      <p class="ghhelp">บ้านอ่านได้อย่างเดียว ใช้ดูอัปเดต PR, CI และ deploy ในห้องแชท</p>
       {gh.repos.map((r) =>
         row(
           <>
@@ -313,64 +350,88 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
           r.repo,
         ),
       )}
-      {gh.canConnect && (asked || !!offered.length) && (
-        <>
-          <div class="ghoffer">
-            {offered.length ? (
-              <>
-                <p>repo เลือกคลังโค้ดที่ต้องการเพิ่มจาก GitHub</p>
-                {offered.map((repo) => (
-                  <label key={repo}>
-                    <input
-                      type="checkbox"
-                      checked={ticked.includes(repo)}
-                      onChange={() =>
-                        setTicked(ticked.includes(repo) ? ticked.filter((x) => x !== repo) : [...ticked, repo])
-                      }
-                    />
-                    {repo}
-                  </label>
-                ))}
-                <button
-                  type="button"
-                  class="btn sm primary"
-                  disabled={!ticked.length}
-                  onClick={() => {
-                    house.send({ t: 'gh', action: { op: 'pick', repos: ticked } });
-                    setTicked([]);
-                  }}
-                >
-                  เพิ่มที่เลือก
-                </button>
-              </>
-            ) : (
-              <p>ยังไม่มี repo ใหม่ให้เลือก เลือก repo เพิ่มในหน้า GitHub ก่อน</p>
-            )}
-            {install && (
-              <a class="btn sm" href={install} target="_blank" rel="noopener noreferrer">
-                เลือก repo เพิ่มในหน้า GitHub
-              </a>
-            )}
-          </div>
-          {install && (
-            <p class="ghhelp">
-              ไม่เห็น repo ที่ต้องการ? กด เลือก repo เพิ่มในหน้า GitHub แล้วติ๊ก repo นั้น บัญชีของคุณต้องมีสิทธิ์เขียน repo นั้นด้วย
-            </p>
-          )}
-        </>
-      )}
       {gh.canConnect && (
-        <div class="ghadd">
-          <button type="button" class="btn sm" disabled={busy} onClick={() => void start()}>
-            <Icon name="plus" />
-            เพิ่ม repo
-          </button>
-          {asked && (
-            <button type="button" class="btn sm" onClick={reload}>
-              โหลดรายการใหม่
-            </button>
-          )}
-        </div>
+        <>
+          <div class="nsrow ghstep">
+            <span class={`ghnu${one ? ' on' : ''}`}>{went ? <Icon name="check" /> : 1}</span>
+            <div class="ghsb">
+              <b>อนุญาตในหน้า GitHub</b>
+              <p>
+                {two
+                  ? 'เปิดหน้า GitHub ในแท็บใหม่แล้ว ติ๊กเสร็จให้กลับมากดขั้น 2'
+                  : 'ติ๊ก repo ที่ให้ตั้งวงอ่านได้ ถ้าเคยติ๊กไว้แล้วข้ามไปขั้น 2 ได้เลย'}
+              </p>
+              {gh.install ? (
+                <a
+                  class={`btn sm${one ? ' primary' : ''}`}
+                  href={gh.install}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setWent(true)}
+                >
+                  <Icon name="link" />
+                  ไปติ๊กที่ GitHub
+                </a>
+              ) : (
+                <button type="button" class="btn sm" disabled>
+                  <Icon name="link" />
+                  ไปติ๊กที่ GitHub
+                </button>
+              )}
+            </div>
+          </div>
+          <div class="nsrow ghstep">
+            <span class={`ghnu${two || fresh || busy ? ' on' : ''}`}>2</span>
+            <div class="ghsb" aria-live="polite">
+              <b>เลือกเข้าบ้าน</b>
+              <p>ดึงชื่อ repo ที่ติ๊กไว้มาให้เลือก</p>
+              <button
+                type="button"
+                class={`btn sm${two ? ' primary' : ''}`}
+                disabled={busy}
+                onClick={() => void start()}
+              >
+                <Icon name="download" />
+                {busy ? 'กำลังดึงรายชื่อ' : fresh || none ? 'ดึงรายชื่ออีกครั้ง' : 'ดึงรายชื่อมาเลือก'}
+              </button>
+              {fresh && (
+                <div class="ghoffer">
+                  <p>เจอ repo ใหม่ {offered.length} อัน เลือกอันที่จะเพิ่ม</p>
+                  {offered.map((repo) => (
+                    <label key={repo}>
+                      <input
+                        type="checkbox"
+                        checked={ticked.includes(repo)}
+                        onChange={() =>
+                          setTicked(ticked.includes(repo) ? ticked.filter((x) => x !== repo) : [...ticked, repo])
+                        }
+                      />
+                      {repo}
+                    </label>
+                  ))}
+                  <button
+                    type="button"
+                    class="btn sm primary"
+                    disabled={!ticked.length}
+                    onClick={() => {
+                      house.send({ t: 'gh', action: { op: 'pick', repos: ticked } });
+                      setTicked([]);
+                    }}
+                  >
+                    {ticked.length ? `เพิ่ม ${ticked.length} repo เข้าบ้าน` : 'ติ๊กอย่างน้อย 1 อัน'}
+                  </button>
+                  <small>รายชื่อนี้ใช้ได้ 10 นาที ถ้าหมดเวลาให้ดึงใหม่</small>
+                </div>
+              )}
+              {none && (
+                <div class="ghoffer">
+                  <p>ดึงแล้ว ไม่มี repo ใหม่</p>
+                  <p>ถ้ายังไม่เห็นอันที่ต้องการ ให้กลับไปติ๊กในขั้น 1 แล้วดึงอีกครั้ง บัญชี GitHub ของคุณต้องมีสิทธิ์เขียน repo นั้นด้วย</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </>
       )}
     </SettingGroup>
   );

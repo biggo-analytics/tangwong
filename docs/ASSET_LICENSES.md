@@ -21,7 +21,7 @@
 - ห้ามขายหรือแจกจ่ายไฟล์ต่อ
 - ต้องให้เครดิต LimeZu
 
-เกมแสดงเครดิตในสามตำแหน่ง ได้แก่ หน้าแต่งตัวละคร ([`Profile.tsx`](../apps/web/src/ui/Profile.tsx)) แผงแต่งบ้าน (`DECOR_CREDIT` ใน [`decor.ts`](../apps/web/src/art/decor.ts)) และแผงสร้างห้อง (`ROOMS_CREDIT` ใน [`layout.ts`](../apps/web/src/world/layout.ts))
+เกมแสดงเครดิตที่เดียว คือบรรทัด "ภาพในเกม: LimeZu (limezu.itch.io)" ในหน้าต่างโปรไฟล์ซึ่งใช้แต่งตัวละคร ([`Profile.tsx`](../apps/web/src/ui/Profile.tsx)) ห้ามลบบรรทัดนี้
 
 ฉากบ้านและภาพประกอบฟีเจอร์ในหน้าแรกสร้างตอน build ด้วย [welcome-art.mjs](../apps/web/scripts/welcome-art.mjs) และ [welcome-features.mjs](../apps/web/scripts/welcome-features.mjs) โดยวาดฉากด้วยโค้ดและประกอบตัวละครกับของตกแต่งจากชุดภาพที่ระบุไว้ด้านล่าง ภาพที่ประกอบแล้วมีส่วนของ LimeZu จึงใช้เงื่อนไขเดียวกับไอคอน PWA
 
