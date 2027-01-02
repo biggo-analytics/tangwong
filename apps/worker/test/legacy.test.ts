@@ -178,16 +178,13 @@ it('a table that a piece already owns is not given to a second one', async () =>
   expect(rowsNow.find((r) => r.item === 'legacy-pok-set')?.tbl).toBe('pok-1');
 });
 
-it('a game spot behaves like a board set: its table closes with it, and undo opens it again; placed afresh it opens the next one', async () => {
+it('a game spot behaves like a board set: its table stays open without it, and undo or a new mat takes it again', async () => {
   const { a, ca, house } = await houseOf2();
   const pok = (await spotRows(house)).find((r) => r.item === 'legacy-pok-set')!;
   ca.send({ t: 'decor.del', id: pok.id });
   await ca.next('decor.gone');
-  const left = (await ca.next('tables', (m) => !m.tables.some((t) => t.table === 'pok-1'))).tables;
-  expect(left.map((t) => t.table)).toEqual(['dum-1', 'xo-1']);
   ca.send({ t: 'decor.undo' });
-  const back = (await ca.next('tables', (m) => m.tables.some((t) => t.table === 'pok-1'))).tables;
-  expect(back.map((t) => t.table)).toEqual(['pok-1', 'dum-1', 'xo-1']);
+  await ca.next('decor.batch', (m) => m.decor.some((d) => d.id === pok.id));
   expect((await spotRows(house)).find((r) => r.item === 'legacy-pok-set')?.tbl).toBe('pok-1');
   // the lawn's table cannot be taken away on its own while its piece stands
   const del = await api(`/api/houses/${house.id}/tables/dum-1/delete`, { body: {}, cookie: a.cookie });

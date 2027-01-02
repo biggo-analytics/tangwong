@@ -52,6 +52,27 @@ test('the illustrated game gallery filters by players, restores keyboard focus a
   expect(errors).toEqual([]);
 });
 
+test('ตั้งวงใหม่ opens another table of the game every time, until the game is full', async ({ context }) => {
+  const errors: string[] = [];
+  const page = await newOwner(context, errors);
+  const gallery = page.getByRole('dialog', { name: 'วงเกม', exact: true });
+  const fresh = page.getByRole('dialog', { name: 'ตั้งวงใหม่', exact: true });
+  const pick = async () => {
+    await gamesTab(page);
+    await gallery.getByRole('button', { name: 'ตั้งวงใหม่' }).click();
+    await fresh.getByRole('button', { name: 'ตั้งวงดัมมี่ใหม่' }).click();
+  };
+  // a new house has one dummy table, and dummy runs two
+  await pick();
+  const table = page.getByRole('region', { name: 'วงดัมมี่' });
+  await expect(table).toBeVisible();
+  await table.getByRole('button', { name: 'กลับเข้าบ้าน' }).click();
+  await pick();
+  await expect(page.getByText('วงดัมมี่เต็มแล้ว (2 วง) เลือกเข้าวงจากรายการ')).toBeVisible();
+  await expect(gallery.locator('article.wong[data-game="dummy"]')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
 test('game cards reflow without horizontal scrolling and launch draw & guess on a short screen', async ({
   context,
 }) => {
@@ -133,5 +154,48 @@ test('identically named tables keep distinct join buttons as the house list upda
   await gallery.getByRole('button', { name: 'เข้าวงหมากฮอส · วงที่ 2', exact: true }).click();
   await expect(gallery).toBeHidden();
   await expect(page.getByRole('region', { name: 'วงหมากฮอส' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('วิธีเล่น opens from a card before entering, and from inside the table', async ({ context }) => {
+  const errors: string[] = [];
+  const page = await newOwner(context, errors);
+  const gallery = await gamesTab(page);
+  const how = page.getByRole('dialog', { name: 'วิธีเล่นดัมมี่' });
+  const card = gallery.locator('article.wong[data-game="dummy"]');
+  await card.getByRole('button', { name: 'วิธีเล่น', exact: true }).click();
+  await expect(how).toContainText('น็อค');
+  await how.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await card.getByRole('button', { name: /^เข้า/ }).click();
+  const table = page.getByRole('region', { name: 'วงดัมมี่' });
+  await table.getByRole('button', { name: 'วิธีเล่น' }).click();
+  await expect(how).toContainText('น็อค');
+  await how.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await expect(how).toBeHidden();
+  await expect(table).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a card closes its table with two presses, and says why when it may not', async ({ context }) => {
+  const errors: string[] = [];
+  const page = await newOwner(context, errors);
+  const gallery = await gamesTab(page);
+  // the dummy table of a new house has furniture at it, which has to go first
+  const dummy = gallery.locator('article.wong[data-game="dummy"]');
+  await dummy.getByRole('button', { name: 'ปิดวง วงดัมมี่' }).click();
+  await dummy.getByRole('button', { name: 'กดอีกครั้งเพื่อปิดวง' }).click();
+  await expect(page.getByText('วงนี้มีโต๊ะวางอยู่ ลบโต๊ะในบ้านก่อนจึงจะปิดวงได้')).toBeVisible();
+  await expect(dummy).toHaveCount(1);
+  // a table opened without furniture closes
+  await gallery.getByRole('button', { name: 'ตั้งวงใหม่' }).click();
+  await page.getByRole('dialog', { name: 'ตั้งวงใหม่' }).getByRole('button', { name: 'ตั้งวงดัมมี่ใหม่' }).click();
+  await page.getByRole('region', { name: 'วงดัมมี่' }).getByRole('button', { name: 'กลับเข้าบ้าน' }).click();
+  await gamesTab(page);
+  const cards = gallery.locator('article.wong[data-game="dummy"]');
+  await expect(cards).toHaveCount(2);
+  const second = cards.filter({ hasText: 'วงดัมมี่ 2' });
+  await second.getByRole('button', { name: /^ปิดวง / }).click();
+  await second.getByRole('button', { name: 'กดอีกครั้งเพื่อปิดวง' }).click();
+  await expect(cards).toHaveCount(1);
   expect(errors).toEqual([]);
 });

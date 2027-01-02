@@ -80,6 +80,8 @@ export interface PokState {
   next: HouseRules | null;
   round: number;
   phase: Phase;
+  /** Saved since ten seats became the start (see restoreTable). */
+  tenSeats?: true;
   seats: (Seat | null)[];
   dealer: number;
   /** Card codes in dealing order after the cut. Server-only. */
@@ -122,6 +124,7 @@ const LOG_LIMIT = 400;
 export function createTable(rules: HouseRules = DEFAULT_RULES): PokState {
   return {
     v: 1,
+    tenSeats: true,
     rules,
     next: null,
     round: 0,
@@ -146,12 +149,22 @@ export function createTable(rules: HouseRules = DEFAULT_RULES): PokState {
   };
 }
 
-/** A table saved by an older version: fill in house rules added since (and convert renamed ones). */
-export const restoreTable = (saved: PokState): PokState => ({
-  ...saved,
-  rules: parseRules(saved.rules),
-  next: saved.next ? parseRules(saved.next) : null,
-});
+/**
+ * A table saved by an older version: fill in house rules added since (and convert renamed ones). A table saved when six
+ * seats were the start (no `tenSeats` mark) and still on six opens to ten; the new seats are added at the end, so no
+ * seat number moves. A table set back to six afterwards keeps it.
+ */
+export function restoreTable(saved: PokState): PokState {
+  const widen = (r: HouseRules): HouseRules => (!saved.tenSeats && r.maxSeats === 6 ? { ...r, maxSeats: 10 } : r);
+  const rules = widen(parseRules(saved.rules));
+  return {
+    ...saved,
+    tenSeats: true,
+    rules,
+    next: saved.next ? widen(parseRules(saved.next)) : null,
+    seats: Array.from({ length: Math.max(saved.seats.length, rules.maxSeats) }, (_, i) => saved.seats[i] ?? null),
+  };
+}
 
 export const seatIndex = (s: PokState, id: string): number => s.seats.findIndex((x) => x?.id === id);
 const between = (s: PokState) => s.phase === 'waiting' || s.phase === 'settled';

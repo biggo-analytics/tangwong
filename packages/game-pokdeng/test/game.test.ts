@@ -454,6 +454,18 @@ describe('house rules set by the owner', () => {
     expect(t.order.length + t.seats.filter((x) => x?.done).length).toBeGreaterThan(0);
   });
 
+  it('seats ten, and deals every one of them a hand', () => {
+    let s = createTable(parseRules({ maxSeats: 10 }));
+    for (let seat = 0; seat < 10; seat++) s = act(s, { t: 'sit', seat, id: `p${seat}`, name: `p${seat}`, chips: 1000 });
+    for (let seat = 1; seat < 10; seat++) s = act(s, { t: 'bet', id: `p${seat}`, amount: 10 });
+    expect(applyPok(s, { t: 'sit', seat: 10, id: 'z', name: 'z', chips: 1000 }, ctx())).toMatchObject({
+      code: 'bad_seat',
+    });
+    let t = act(s, { t: 'start', id: 'p1' });
+    t = act(t, { t: 'cut', id: t.seats[t.cutter!]!.id, at: 0 });
+    expect(t.seats.map((x) => x?.hand.length)).toEqual(Array(10).fill(2));
+  });
+
   it('only shrinks the table at the end of a round, with the round results following the players', () => {
     let s = createTable(RULES);
     s = act(s, { t: 'sit', seat: 0, id: 'dealer', name: 'd', chips: 5000 });
@@ -484,5 +496,29 @@ describe('house rules set by the owner', () => {
   it('a table saved before pending rules existed loads with none', () => {
     const { next: _gone, ...old } = createTable(RULES);
     expect(restoreTable(old as PokState).next).toBeNull();
+  });
+});
+
+describe('a table saved when six seats were the start', () => {
+  const six = () => {
+    const s = createTable(parseRules({ maxSeats: 6 }));
+    delete s.tenSeats;
+    return s;
+  };
+  it('opens to ten, once, and keeps everybody where they sat', () => {
+    const old = six();
+    old.seats[5] = { id: 'x' } as never;
+    const now = restoreTable(old);
+    expect(now.rules.maxSeats).toBe(10);
+    expect(now.seats).toHaveLength(10);
+    expect(now.seats[5]).toEqual({ id: 'x' });
+    const back = restoreTable({ ...now, rules: parseRules({ maxSeats: 6 }), seats: now.seats.slice(0, 6) });
+    expect(back.rules.maxSeats).toBe(6);
+    expect(back.seats).toHaveLength(6);
+  });
+  it('leaves another number of seats alone', () => {
+    const four = createTable(parseRules({ maxSeats: 4 }));
+    delete four.tenSeats;
+    expect(restoreTable(four).seats).toHaveLength(4);
   });
 });

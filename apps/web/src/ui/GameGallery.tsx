@@ -3,9 +3,11 @@ import { useRef, useState } from 'preact/hooks';
 import { installed } from '../games';
 import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
-import { Icon, Modal } from './common';
+import { toast } from '../lib/store';
+import { ConfirmButton, Icon, Modal } from './common';
 import { GameCover } from './GameCover';
 import { GAME_ENTRIES, GAME_INFO } from './Games';
+import { HowToButton } from './HowToButton';
 import { tableLine } from './Tables';
 import '../styles/game-gallery.css';
 
@@ -45,6 +47,8 @@ interface GalleryProps {
   onPlay: (game: string) => void;
   onSpot: (act: string) => void;
   onBoard: () => void;
+  /** Close a table (people who may run tables). */
+  onCloseTable: (table: TableSummary) => void;
 }
 
 interface Card {
@@ -88,6 +92,31 @@ function cardsFor({ spots, party, drawers }: GalleryProps): Card[] {
   return cards;
 }
 
+/** ปิดวง on a card: two presses, and a plain reason instead while somebody sits there or a round runs. */
+function CloseTable(p: { table: TableSummary; title: string; onClose: (t: TableSummary) => void }) {
+  const why = p.table.live
+    ? 'ปิดวงตอนนี้ไม่ได้ วงกำลังเล่นอยู่ รอจบตาก่อน'
+    : p.table.players.some((x) => !x.bot)
+      ? 'ปิดวงตอนนี้ไม่ได้ ยังมีคนนั่งอยู่ ให้ลุกจากวงก่อน'
+      : null;
+  if (why)
+    return (
+      <button type="button" class="btn sm gallery-close" aria-label={`ปิดวง ${p.title}`} onClick={() => toast(why)}>
+        <Icon name="trash" />
+      </button>
+    );
+  return (
+    <ConfirmButton
+      class="btn sm gallery-close"
+      label=""
+      icon="trash"
+      aria={`ปิดวง ${p.title}`}
+      confirm="กดอีกครั้งเพื่อปิดวง"
+      onConfirm={() => p.onClose(p.table)}
+    />
+  );
+}
+
 function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
   const { table, game, name, names, number } = card;
   const board = game === 'drawguess';
@@ -97,13 +126,13 @@ function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
   const detail = [card.location, players].filter(Boolean).join(' · ');
   const title = number ? `${name} · วงที่ ${number}` : name;
   const watching = table && table.players.length >= table.seats;
-  const [showRules, setShowRules] = useState(false);
   const canPlay = !!table || board || actions.canCreate;
   return (
     <article class={`gallery-card${table ? ' wong' : ''}`} data-room={card.room} data-game={game}>
       <div class="gallery-cover">
         <GameCover game={game} />
         {names.length > 0 && <span class="gallery-live">{table?.live ? 'กำลังเล่น' : 'มีคนเล่น'}</span>}
+        {table && actions.canCreate && <CloseTable table={table} title={title} onClose={actions.onCloseTable} />}
       </div>
       <div class="gallery-info">
         <div class="gallery-title">
@@ -137,7 +166,10 @@ function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
             <Icon name="friends" />
             {table ? `${names.length}/${table.seats} คน` : board && players ? `${names.length} คน` : info?.pills[0]}
           </span>
-          {canPlay ? (
+          <HowToButton game={game} class="btn sm gallery-how">
+            วิธีเล่น
+          </HowToButton>
+          {canPlay && (
             <button
               type="button"
               class={`btn sm ${table || board ? 'primary' : 'gallery-open'}`}
@@ -149,13 +181,8 @@ function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
               <Icon name={table || board ? 'play' : 'plus'} />
               {table?.locked ? 'จำกัดสิทธิ์' : table ? (watching ? 'เข้าชม' : 'เข้าวง') : board ? 'เล่นเลย' : 'เปิดวง'}
             </button>
-          ) : (
-            <button type="button" class="btn sm" aria-expanded={showRules} onClick={() => setShowRules(!showRules)}>
-              {showRules ? 'ซ่อนวิธีเล่น' : 'วิธีเล่น'}
-            </button>
           )}
         </div>
-        {!canPlay && showRules && <div class="gallery-rules">{info?.desc}</div>}
       </div>
     </article>
   );

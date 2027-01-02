@@ -1,5 +1,28 @@
 [
   {
+    "id": "how-to-play-every-game",
+    "day": null,
+    "kind": "improved",
+    "th": ["ทุกเกมมีปุ่มวิธีเล่น", "กดวิธีเล่นบนการ์ดเกมเพื่ออ่านก่อนเข้าวง หรือกดเครื่องหมายคำถามที่หัวโต๊ะระหว่างเล่น รวมถึงวาดทายคำ"],
+    "en": [
+      "Every game has a how to play button",
+      "Press วิธีเล่น on a game card before you join, or the question mark at the top of a table while you play. Draw and guess has it too."
+    ]
+  },
+  {
+    "id": "open-tables-ten-seats",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตั้งวงใหม่ได้เลยไม่ต้องวางโต๊ะ และป๊อกเด้งนั่งได้ 10 คน",
+      "กด ตั้งวงใหม่ แล้วเลือกเกม ระบบเปิดวงใหม่ให้ทันที โต๊ะที่วางทีหลังจะผูกกับวงที่ยังไม่มีโต๊ะก่อน และลบโต๊ะแล้ววงยังอยู่ วงป๊อกเด้งนั่งได้ 10 คน และปิดวงได้จากปุ่มรูปถังขยะบนการ์ด"
+    ],
+    "en": [
+      "New tables without furniture, and ten seats for Pok Deng",
+      "Press ตั้งวงใหม่ and choose a game to open another table at once. A set placed later takes a table that has none, and deleting a set leaves its table open. A Pok Deng table now has 10 seats, and the bin button on a card closes a table."
+    ]
+  },
+  {
     "id": "github-card-days",
     "day": null,
     "kind": "fixed",

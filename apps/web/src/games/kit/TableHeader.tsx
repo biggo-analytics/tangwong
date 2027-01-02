@@ -7,6 +7,7 @@ import { t } from '../../lib/i18n';
 import { me } from '../../lib/store';
 import { Icon } from '../../ui/common';
 import { ResetConfirm, ResetVote } from '../../ui/GameInvite';
+import { HowToButton } from '../../ui/HowToButton';
 import type { TableVoice } from './types';
 import { Watchers } from './Watchers';
 
@@ -25,6 +26,8 @@ export function TableHeader(p: {
   backLabel: string;
   onBack: () => void;
   openRules: () => void;
+  /** The game draws its own วิธีเล่น button (stumps has a pictured one). */
+  ownHelp?: boolean;
   /** My mic, from the house call: the bar shows a mic button so nobody has to leave the game to mute. */
   voice?: TableVoice;
   children?: ComponentChildren;
@@ -68,6 +71,11 @@ export function TableHeader(p: {
             </button>
           )}
           {p.children}
+          {p.summary && !p.ownHelp && (
+            <HowToButton game={p.summary.game} class="icon-btn">
+              <Icon name="help" />
+            </HowToButton>
+          )}
           <button
             type="button"
             class="icon-btn gi-tool"

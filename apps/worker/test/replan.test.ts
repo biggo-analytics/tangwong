@@ -188,20 +188,6 @@ it('more claimed desks than free spots: the rest are released and their pieces s
   });
 });
 
-// Use the actual method contract so a refusal can never silently become a successful test stub.
-type SetCloser = { closeSetsInRooms: SpaceDO['closeSetsInRooms'] };
-it.each(['set_playing', 'set_restricted'] as const)('%s blocks the apply and nothing changes', async (reason) => {
-  const { stub } = await fixture();
-  await runInDurableObject(stub, async (o: SpaceDO, state) => {
-    const sql = state.storage.sql;
-    (o as unknown as SetCloser).closeSetsInRooms = async () => reason;
-    const before = JSON.stringify(sql.exec('SELECT id, deleted_at FROM rooms ORDER BY id').toArray());
-    expect(await o.replanHouse('compact-c', true)).toEqual({ ok: false, reason });
-    expect(JSON.stringify(sql.exec('SELECT id, deleted_at FROM rooms ORDER BY id').toArray())).toBe(before);
-    expect(sql.exec("SELECT 1 FROM kv WHERE k = 'replan_last'").toArray()).toHaveLength(0);
-  });
-});
-
 it('a bad plan name is refused and changes nothing', async () => {
   const { stub } = await fixture();
   await runInDurableObject(stub, async (o: SpaceDO) => {
@@ -216,7 +202,7 @@ const roomsLive = (sql: SqlStorage) =>
     .toArray()
     .map((r) => r.id);
 
-it('the one-off runs for its own house only, waits while a game runs, and runs once', async () => {
+it('the one-off runs for its own house only, and runs once', async () => {
   const mine = await fixture();
   const other = await fixture();
   await runInDurableObject(other.stub, async (o: SpaceDO, state) => {
@@ -228,14 +214,8 @@ it('the one-off runs for its own house only, waits while a game runs, and runs o
   await runInDurableObject(mine.stub, async (o: SpaceDO, state) => {
     const sql = state.storage.sql;
     const flag = () => sql.exec("SELECT 1 FROM kv WHERE k = 'replan:compact-c'").toArray().length;
-    const auto = o as unknown as Auto & SetCloser;
-    const real = auto.closeSetsInRooms;
+    const auto = o as unknown as Auto;
     const old = JSON.stringify(roomsLive(sql));
-    auto.closeSetsInRooms = async () => 'set_playing' as const;
-    await auto.autoReplan(mine.house.id);
-    expect(flag()).toBe(0);
-    expect(JSON.stringify(roomsLive(sql))).toBe(old);
-    auto.closeSetsInRooms = real;
     await auto.autoReplan(mine.house.id);
     expect(flag()).toBe(1);
     const after = JSON.stringify(roomsLive(sql));

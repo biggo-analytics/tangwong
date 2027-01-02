@@ -92,6 +92,10 @@ describe('a table that closes', () => {
       leaveOnClose(c);
       house.send({ t: 'decor.del', id: decor.id });
       await house.next('decor.gone');
+      // the table stays, with the chips on it: getting up is what pays them back
+      for (let seat = 1; seat < 4; seat++) c.send({ t: 'kickBot', seat });
+      c.send({ t: 'leave' });
+      await viewWhere(c, (v) => v.you === null);
       await sleep(80);
       expect(await wallet(decorator)).toBe(1000);
     }

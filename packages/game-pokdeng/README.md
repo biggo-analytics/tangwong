@@ -1,6 +1,6 @@
 # @tangwong/game-pokdeng: ป๊อกเด้ง
 
-โมดูลเกมป๊อกเด้ง เป็นเกมชิป 2–9 ที่นั่งที่มีเจ้ามือหมุนเวียน สับไพ่ด้วย RNG เชิงรหัสลับ (`cryptoRng`) และล็อกสำรับด้วย SHA-256 ก่อนให้ผู้เล่นตัด (commit–reveal) ชิปของบ้านไม่มีมูลค่าเป็นเงิน กติกาและแหล่งที่มา 13 แหล่งอยู่ใน [`docs/design/games/pokdeng.md`](../../docs/design/games/pokdeng.md)
+โมดูลเกมป๊อกเด้ง เป็นเกมชิป 2–10 ที่นั่งที่มีเจ้ามือหมุนเวียน สับไพ่ด้วย RNG เชิงรหัสลับ (`cryptoRng`) และล็อกสำรับด้วย SHA-256 ก่อนให้ผู้เล่นตัด (commit–reveal) ชิปของบ้านไม่มีมูลค่าเป็นเงิน กติกาและแหล่งที่มา 13 แหล่งอยู่ใน [`docs/design/games/pokdeng.md`](../../docs/design/games/pokdeng.md)
 
 ## กติกาโดยย่อ
 
@@ -36,7 +36,7 @@
 | `minBet`            | 1–10,000              | 10      | ลงต่ำสุดต่อตา                                                            |
 | `maxBet`            | 1–100,000             | 500     | ลงสูงสุดต่อตา                                                            |
 | `buyIn`             | 10–1,000,000          | 1,000   | ชิปที่ใช้นั่ง                                                               |
-| `maxSeats`          | 2–9                   | 6       | จำนวนที่นั่ง                                                              |
+| `maxSeats`          | 2–10                  | 6       | จำนวนที่นั่ง                                                              |
 
 `checkRules` และ `rulesProblem` ตรวจข้ามช่อง: `minBet` ต้องไม่มากกว่า `maxBet` (`bet_order`) และ `maxBet` ต้องไม่เกิน `buyIn` (`bet_over_buyin`) `parseRules` แปลงค่า `allowQKA: false` ของวงที่บันทึกไว้ก่อนมี `aceStraight` ให้เป็น `aceStraight: 'low'`
 

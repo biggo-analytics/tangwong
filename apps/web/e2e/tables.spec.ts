@@ -18,8 +18,8 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   const editor = a.getByRole('dialog', { name: 'เปิดวงป๊อกเด้งใหม่' });
   await editor.getByLabel('ชื่อวง').fill('วงเซียน');
   await editor.getByRole('button', { name: /^เล็ก/ }).click();
-  await editor.getByRole('button', { name: 'เพิ่มที่นั่ง' }).click();
-  await expect(editor.getByRole('group', { name: 'ที่นั่ง' })).toContainText('7 ที่');
+  await editor.getByRole('button', { name: 'ลดที่นั่ง' }).click();
+  await expect(editor.getByRole('group', { name: 'ที่นั่ง' })).toContainText('9 ที่');
   // a limit that cannot work is explained and cannot be saved
   await editor.getByRole('button', { name: /^กำหนดเอง/ }).click();
   await editor.getByLabel('ลงสูงสุดต่อตา').fill('900');
@@ -35,7 +35,7 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   const gallery = await gamesTab(b);
   const card = gallery.locator('article.wong', { hasText: 'วงเซียน' });
   await expect(card).toContainText('ลง 5–100 · นั่ง 500 ชิป');
-  await expect(card).toContainText('0/7');
+  await expect(card).toContainText('0/9');
   await b.keyboard.press('Escape');
   await expect(gallery).toBeHidden();
   await b.getByRole('button', { name: 'ตั้งวง', exact: true }).click();

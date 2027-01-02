@@ -80,7 +80,11 @@ test('every Pok Deng seat can be reached on a short phone', async ({ context }) 
   await expect(seats.first()).toBeVisible();
   for (const size of [portrait, landscape]) {
     await page.setViewportSize(size);
-    for (const seat of await seats.all()) await expect(seat).toBeInViewport({ ratio: 0.99 });
+    // ten seats do not all fit a phone this short: the mat scrolls, and every one can be brought into view
+    for (const seat of await seats.all()) {
+      await seat.scrollIntoViewIfNeeded();
+      await expect(seat).toBeInViewport({ ratio: 0.99 });
+    }
   }
   await seats.last().tap();
   await expectPokSeat(table);
