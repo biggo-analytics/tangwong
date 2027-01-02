@@ -1,4 +1,4 @@
-name: Reconcile house settings with main
+name: Test drawing across tool changes without retries
 on:
   push:
     branches: [chore/verify-draw-a4b9ca8]
@@ -6,9 +6,9 @@ on:
 permissions:
   contents: write
 jobs:
-  prepare:
+  draw:
     if: github.repository == 'biggo-analytics/tangwong' && github.actor == 'chaiyaphum'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -16,84 +16,259 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: a4b9ca884d15a3dee36d0761e6631116c2328c7e
-      - name: Merge the reviewed heads and inspect remaining conflicts
+      - uses: ./.github/actions/preflight
+      - uses: ./.github/actions/setup
+      - name: Confirm the new regression tests catch the original problem
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          base=a4b9ca884d15a3dee36d0761e6631116c2328c7e
-          test "$(git rev-parse origin/feat/house-settings-rows)" = e5c223ad09fe6056e1a64c9f58e840b4d1dde710
-          git switch --detach e5c223ad09fe6056e1a64c9f58e840b4d1dde710
-          git merge --no-ff --no-commit "$base" || test $? -eq 1
-          git restore --source="$base" --staged --worktree -- docs/guide/{apps,house-owner}{,.en}.md
-          test "$(git diff --name-only --diff-filter=U)" = apps/web/public/updates.json
+          node scripts/art.mjs --placeholders
+          pnpm run wasm:build
+          cat > apps/web/test/sketch.test.tsx <<'TS'
+          import type { Stroke } from '@tangwong/protocol';
+          import { render } from 'preact';
+          import { useLayoutEffect, useRef } from 'preact/hooks';
+          import { act } from 'preact/test-utils';
+          import { afterEach, expect, it, vi } from 'vitest';
+          import { ERASER_WIDTH, type Pen } from '../src/lib/draw-pen';
+          import { useSketch } from '../src/ui/Board';
+
+          const root = document.createElement('div');
+          const ink: Pen = { color: 19, width: 5, erase: false };
+          const eraser: Pen = { ...ink, erase: true };
+          const send = vi.fn();
+          let remote: ((s: Stroke | null) => void) | undefined;
+          const pointer = (kind: string, x: number) => {
+            const cv = root.querySelector('canvas')!;
+            cv.dispatchEvent(new PointerEvent(kind, { pointerId: 1, clientX: x, clientY: 100 }));
+          };
+
+          function Surface({pen, enabled, immediate}: {pen: Pen; enabled: boolean; immediate: boolean}) {
+            const ref = useRef<HTMLCanvasElement>(null);
+            useSketch(ref, {
+              enabled, pen, send, strokes: () => [],
+              listen(fn) {
+                remote = fn;
+                return () => { remote = undefined; };
+              },
+            });
+            useLayoutEffect(() => {
+              ref.current!.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 1000);
+              // Press in the commit that makes the new tool visible, before passive effects run.
+              if (immediate) pointer('pointerdown', 20);
+            }, [immediate, pen]);
+            return <canvas ref={ref} />;
+          }
+
+          const show = (pen: Pen, enabled=true, immediate=false) =>
+            act(() => render(<Surface pen={pen} enabled={enabled} immediate={immediate} />, root));
+          const finish = () => {
+            pointer('pointermove', 80);
+            pointer('pointerup', 80);
+            pointer('lostpointercapture', 80);
+          };
+
+          afterEach(async () => {
+            await act(() => render(null, root));
+            send.mockClear();
+          });
+
+          it('sends the very first line after the drawer gets the pen and after choosing a colour', async () => {
+            await show(ink, false);
+            await show(ink, true, true);
+            finish();
+            await show({ ...ink, color: 1 }, true, true);
+            finish();
+            expect(send.mock.calls.map(([s]) => s)).toEqual([
+              { c: 19, w: 5, e: false, p: [20,100,80,100] },
+              { c: 1, w: 5, e: false, p: [20,100,80,100] },
+            ]);
+          });
+
+          it('keeps an in-progress line when the pen changes and uses the new tool on the next press', async () => {
+            await show(ink);
+            const listener = remote;
+            pointer('pointerdown', 20);
+            await show(eraser);
+            finish();
+            pointer('pointerdown', 20);
+            finish();
+            expect(send.mock.calls.map(([s]) => s)).toEqual([
+              { c: 19, w: 5, e: false, p: [20,100,80,100] },
+              { c: 19, w: ERASER_WIDTH, e: true, p: [20,100,80,100] },
+            ]);
+            expect(remote).toBe(listener);
+          });
+
+          it('drops unfinished strokes on a remote clear or a turn change and detaches on unmount', async () => {
+            await show(ink);
+            pointer('pointerdown', 20);
+            remote!(null);
+            finish();
+            pointer('pointerdown', 20);
+            await show(ink, false);
+            finish();
+            pointer('pointerdown', 20);
+            finish();
+            expect(send).not.toHaveBeenCalled();
+            await act(() => render(null, root));
+            expect(remote).toBeUndefined();
+          });
+          TS
+          pnpm exec biome check --write apps/web/test/sketch.test.tsx
+          if pnpm --filter @tangwong/web exec vitest run test/sketch.test.tsx > "$RUNNER_TEMP/before.txt" 2>&1; then
+            echo "Expected the baseline to reproduce the loss of a stroke"
+            exit 1
+          fi
+          tail -80 "$RUNNER_TEMP/before.txt"
+          grep -q 'sends the very first line' "$RUNNER_TEMP/before.txt"
+          grep -q 'AssertionError' "$RUNNER_TEMP/before.txt"
+      - name: Apply the drawing fix and assert both players see every colour change
+        shell: bash
+        run: |
+          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import json, subprocess
+          import json
+          def change(path, before, after):
+              p=Path(path)
+              src=p.read_text()
+              assert src.count(before)==1, (path,before)
+              p.write_text(src.replace(before,after))
+          f='apps/web/src/ui/Board.tsx'
+          change(f,'import { useEffect, useRef, useState }','import { useEffect, useLayoutEffect, useRef, useState }')
+          change(f,'''  const { color, width, erase } = o.pen;
+            useEffect(() => {
+              const cv''','''  // Bind before the first paint of a turn. Replacing the listeners on a colour change
+            // can lose the pointerdown of a stroke that is still in progress.
+            const selected = useRef(o.pen);
+            useLayoutEffect(() => {
+              selected.current = o.pen;
+            }, [o.pen]);
+            useLayoutEffect(() => {
+              const cv''')
+          change(f,'''    const redraw = () => {
+                g.clearRect''','''    let cur: number[] | null = null;
+              let pen = selected.current;
+              const redraw = () => {
+                cur = null;
+                g.clearRect''')
+          change(f,'''    let cur: number[] | null = null;
+              const pt''','''    const pt''')
+          change(f,'''      const s: Stroke = { c: color, w: erase ? ERASER_WIDTH : width, e: erase, p: cur.slice(0, 400) };''','''      const { color, width, erase } = pen;
+                const s: Stroke = { c: color, w: erase ? ERASER_WIDTH : width, e: erase, p: cur.slice(0, 400) };''')
+          change(f,'      cur = [...pt(e)];','''      // All segments of a drag share the tool selected at pointerdown.
+                pen = selected.current;
+                cur = [...pt(e)];''')
+          change(f,'''      cur.push(x, y);
+                drawStroke''','''      cur.push(x, y);
+                const { color, width, erase } = pen;
+                drawStroke''')
+          change(f, '  }, [color, width, erase, o.enabled]);', '  }, [o.enabled]);')
+          f='apps/web/e2e/draw-guess-screen.spec.ts'
+          change(f,"  await expect(game).toBeVisible();", """  await expect(game).toBeVisible();
+            // Joining the circle follows opening the dialog and is acknowledged over the socket.
+            await expect(game.getByRole('button', { name: 'ออกจากวง' })).toBeVisible();""")
+          path=Path(f)
+          s=path.read_text()
+          i=s.index('const inked =')
+          j=s.index('async function scribble',i)
+          s=s[:i]+"""// Check the actual pixels. An opaque point identifies the selected colour, while
+          // even a faint trace of alpha means the board has not been fully erased.
+          const ink = (cv: Locator) =>
+            cv.evaluate((el: HTMLCanvasElement) => {
+              const d = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data;
+              let mark = false;
+              for (let i = 3; i < d.length; i += 4) {
+                if (d[i] === 255) return Array.from(d.slice(i - 3, i));
+                if (d[i]! > 0) mark = true;
+              }
+              return mark ? 'partial' : null;
+            });
+
+          """+s[j:]
+          s=s.replace("  const box = (await cv.boundingBox())!;\n  await p.mouse.move(box.x + 30, box.y + y);","  await cv.hover({ position: { x: 30, y } });\n  const box = (await cv.boundingBox())!;")
+          i=s.index("  await openGame(b);")
+          j=s.index("  // a palette", i)
+          s=s[:i]+"""  const gb = await openGame(b);
+            await expect(ga.locator('.dgscore')).toContainText('แพรว');
+            await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
+            await expect(ga.locator('.dgword')).toBeVisible();
+            await expect(gb.getByLabel('คำที่ทาย')).toBeEnabled();
+          """+s[j:]
+          i=s.index("  const theirs =")
+          j=s.index("  expect(errors)", i)
+          s=s[:i]+"""  const theirs = gb.locator('canvas');
+            const both = async (rgb: number[] | null) => {
+              await expect.poll(() => ink(mine), { message: 'drawer canvas' }).toEqual(rgb);
+              await expect.poll(() => ink(theirs), { message: 'guesser canvas' }).toEqual(rgb);
+            };
+            const select = async (name: string) => {
+              const button = ga.getByRole('button', { name, exact: true });
+              await button.click();
+              await expect(button).toHaveAttribute('aria-pressed', 'true');
+            };
+            const mint = [127, 214, 194];
+            await select('สีที่ 20');
+            await scribble(a, mine, 40);
+            await both(mint);
+
+            // Clearing while erasing puts the pen back in the hand.
+            await select('ยางลบ');
+            await ga.getByRole('button', { name: 'ลบทั้งหมด' }).click();
+            await expect(ga.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
+            await both(null);
+            await scribble(a, mine, 60);
+            await both(mint);
+
+            // Choosing another colour while erasing must draw on the very next drag.
+            await select('ยางลบ');
+            await scribble(a, mine, 60);
+            await both(null);
+            await select('สีที่ 2');
+            await scribble(a, mine, 90);
+            await both([229, 72, 77]);
+          """+s[j:]
+          path.write_text(s)
           p=Path('apps/web/public/updates.json')
-          def get(sha):
-              return json.loads(subprocess.check_output(['git','show',sha+':'+str(p)]))
-          main=get('a4b9ca884d15a3dee36d0761e6631116c2328c7e')
-          added=[e for e in get('HEAD') if e['id'] not in {n['id'] for n in main}]
-          assert [a['id'] for a in added] == ['house-settings-rows']
-          p.write_text(json.dumps(main[:1]+added+main[1:],ensure_ascii=False,indent=2)+'\n')
-          from pathlib import Path
-          import subprocess
-
-          def reconcile_326():
-              head = "e5c223ad09fe6056e1a64c9f58e840b4d1dde710"
-              def transplant(name, edits):
-                  path = Path("docs/guide") / name
-                  main = path.read_text().splitlines(keepends=True)
-                  topic = subprocess.check_output(["git", "show", f"{head}:{path}"], text=True).splitlines(keepends=True)
-                  for start, end, left, right, marker in sorted(edits, reverse=True):
-                      assert marker in main[start - 1], (name, start, marker, main[start - 1])
-                      main[start - 1:end] = topic[left - 1:right]
-                  return path, "".join(main)
-              p, s = transplant("apps.md", [(235, 235, 161, 161, "เปิดให้ AI อ่าน")])
-              s = s.replace("หัวข้อ **อนุญาตให้ AI อ่าน**", "หัวข้อ **ผู้ช่วย AI** สวิตช์ **ให้ AI อ่านข้อมูลบ้านนี้**")
-              s = s.replace("กด **ปิดการอ่านของ AI**", "ปิดสวิตช์ **ให้ AI อ่านข้อมูลบ้านนี้**")
-              p.write_text(s)
-              p, s = transplant("apps.en.md", [(275, 276, 201, 202, "อนุญาตให้ AI")])
-              s = s.replace("heading **อนุญาตให้ AI อ่าน** (allow AI to read)", "**ผู้ช่วย AI** (AI assistants), **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read this house)")
-              s = s.replace("presses **ปิดการอ่านของ AI** (stop reading by AI)", "switches off **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read this house)")
-              p.write_text(s)
-              for name, edits in [
-                  ("house-owner.md", [(163, 163, 127, 127, "เปิดได้ทั้งเจ้าของบ้าน"), (428, 428, 313, 313, "มีแค่เจ้าของบ้านที่ลบได้")]),
-                  ("house-owner.en.md", [(189, 189, 153, 157, "open to the owner")]),
-              ]:
-                  p, s = transplant(name, edits)
-                  assert s.count("**อนุญาตให้ AI อ่าน**") == 2
-                  s = s.replace("**อนุญาตให้ AI อ่าน**", "**ให้ AI อ่านข้อมูลบ้านนี้**").replace("ลบบ้านนี้ถาวร", "ลบบ้านถาวร")
-                  s = s.replace("Only the owner can do this, in **สมาชิก → ตั้งค่าบ้าน → ลบบ้านถาวร**.", "Only the owner can do this. Open **สมาชิก → ตั้งค่าบ้าน** and expand **ลบบ้านถาวร** at the bottom.")
-                  p.write_text(s)
-
-          reconcile_326()
+          notes=json.loads(p.read_text())
+          notes.insert(2,dict(id="draw-first-stroke",day=None,kind="fixed",
+              th=["วาดทายคำได้ทันทีเมื่อถึงตาหรือเปลี่ยนสี","ลากเส้นแรกได้เลยหลังเลือกสีหรือยางลบ เส้นที่กำลังลากจะใช้สีเดิมจนปล่อยมือ และเพื่อนเห็นเส้นเดียวกัน"],
+              en=["Draw immediately after a turn or colour change","Draw as soon as you pick a colour or the eraser. A line keeps its original tool until you lift your finger, so everyone sees the same stroke."]))
+          p.write_text(json.dumps(notes,ensure_ascii=False,indent=2)+'\n')
           PY
-          git add apps/web/public/updates.json docs/guide/{apps,house-owner}{,.en}.md
-          git commit -m 'Keep current guides and update the settings instructions'
-          git diff --stat "$base" HEAD
-          git diff --quiet "$base" HEAD -- .github
-      - uses: ./.github/actions/setup
-      - name: Format and validate updates
-        env:
-          GITHUB_HEAD_REF: feat/house-settings-rows
-        run: |
-          pnpm exec biome check --write apps/web/public/updates.json docs/guide/{apps,house-owner}{,.en}.md
-          git add apps/web/public/updates.json docs/guide/{apps,house-owner}{,.en}.md
-          git diff --cached --quiet || git commit -m 'Format the guide tables and update list'
-          git diff --stat a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD
-          node --test scripts/updates.test.mjs
+          files=(apps/web/{src/ui/Board.tsx,public/updates.json,e2e/draw-guess-screen.spec.ts,test/sketch.test.tsx})
+          pnpm exec biome check --write "${files[@]}"
+          git add -- "${files[@]}"
+          git diff --cached --check
+          git diff --cached --stat
+          pnpm --filter @tangwong/web exec vitest run test/sketch.test.tsx test/draw-pen.test.ts
+          pnpm --filter @tangwong/web typecheck
           pnpm lint
-      - name: Publish reviewed branch changes
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Keep a stroke intact across pen changes and verify both players see it"
+      - name: Publish the tested fix for full PR checks
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          git diff --quiet e5c223ad09fe6056e1a64c9f58e840b4d1dde710 HEAD -- .github
-          git diff --check e5c223ad09fe6056e1a64c9f58e840b4d1dde710 HEAD
-          git merge-base --is-ancestor e5c223ad09fe6056e1a64c9f58e840b4d1dde710 HEAD
+          git diff --quiet a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD -- .github
+          git diff --check a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD
+          git merge-base --is-ancestor a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD
           gh auth setup-git
-          git push origin HEAD:refs/heads/feat/house-settings-rows
+          git push origin HEAD:refs/heads/fix/draw-guess-first-stroke
+      - name: Prepare a real Chrome and WebKit with Thai fonts
+        run: |
+          pnpm --filter @tangwong/web exec playwright install --with-deps webkit
+          if [ -z "$(fc-list :lang=th)" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends fonts-tlwg-loma-otf
+          fi
+          pnpm --filter @tangwong/web run build
+      - name: Repeat the real two-player gesture ten times on each browser, zero retries
+        env:
+          TW_E2E_PREBUILT: "1"
+        run: |
+          pnpm --filter @tangwong/web exec playwright test e2e/draw-guess-screen.spec.ts --grep 'after the eraser' --retries=0 --repeat-each=10 --workers=1
