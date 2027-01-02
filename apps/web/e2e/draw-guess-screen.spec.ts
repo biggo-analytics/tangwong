@@ -14,6 +14,14 @@ async function openGame(p: Page) {
   return game;
 }
 
+async function openPair(a: Page, b: Page) {
+  const ga = await openGame(a);
+  const gb = await openGame(b);
+  // Both sockets must see the join before the host can start the round.
+  await expect(ga.locator('.dgscore')).toContainText('แพรว');
+  return { ga, gb };
+}
+
 // Check the actual pixels. An opaque point identifies the selected colour, while
 // even a faint trace of alpha means the board has not been fully erased.
 const ink = (cv: Locator) =>
@@ -40,9 +48,7 @@ test('after the eraser or "ลบทั้งหมด" the pen draws again at o
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านวาดปากกา');
-  const ga = await openGame(a);
-  const gb = await openGame(b);
-  await expect(ga.locator('.dgscore')).toContainText('แพรว');
+  const { ga, gb } = await openPair(a, b);
   await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
   await expect(ga.locator('.dgword')).toBeVisible();
   await expect(gb.getByLabel('คำที่ทาย')).toBeEnabled();
@@ -88,8 +94,7 @@ test('on a phone the picture fills the width and stays in view above the guess b
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านวาดมือถือ');
-  const ga = await openGame(a);
-  const gb = await openGame(b);
+  const { ga, gb } = await openPair(a, b);
   await b.setViewportSize({ width: 390, height: 780 });
   await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
   await expect(gb.locator('.dg-top')).toContainText('กำลังวาด');
@@ -119,8 +124,7 @@ test('the host chooses the word categories and the level before the round, and t
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านหมวดคำ');
-  const ga = await openGame(a);
-  await openGame(b);
+  const { ga } = await openPair(a, b);
   await expect(ga.getByRole('button', { name: 'หมวดคำ: ทุกหมวด · ผสม' })).toBeVisible();
   await ga.getByRole('button', { name: /^หมวดคำ:/ }).click();
   const sheet = a.getByRole('dialog', { name: 'เลือกหมวดคำ' });
@@ -142,8 +146,7 @@ test('a lightning round runs on 40 seconds, and a guess one letter off is told t
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านสายฟ้า');
-  const ga = await openGame(a);
-  const gb = await openGame(b);
+  const { ga, gb } = await openPair(a, b);
   await ga.getByRole('button', { name: /^หมวดคำ:/ }).click();
   const sheet = a.getByRole('dialog', { name: 'เลือกหมวดคำ' });
   // Short words never give a private hint. Check the entire fixture pool before
@@ -173,9 +176,10 @@ test('a lightning round runs on 40 seconds, and a guess one letter off is told t
   await expect(gb.locator('#dgLog li.close')).toContainText(near.join('') + ' · ใกล้แล้ว');
   await gb.getByLabel('คำที่ทาย').fill('ผิดแน่นอนเลย');
   await gb.getByRole('button', { name: 'ทาย', exact: true }).click();
-  await expect(ga.locator('#dgLog')).toContainText('ผิดแน่นอนเลย');
-  await expect(ga.locator('#dgLog')).not.toContainText('ใกล้แล้ว');
-  await expect(ga.locator('#dgLog')).not.toContainText(near.join(''));
+  // The public guess follows the private one on the same socket. Check the
+  // complete lists after delivery, including who can see the private guess.
+  await expect(ga.locator('#dgLog li')).toHaveText(['แพรวผิดแน่นอนเลย']);
+  await expect(gb.locator('#dgLog li')).toHaveText(['คุณ' + near.join('') + ' · ใกล้แล้ว', 'คุณผิดแน่นอนเลย']);
 
   // With only one guesser, a correct guess ends the turn.
   await gb.getByLabel('คำที่ทาย').fill(word);
