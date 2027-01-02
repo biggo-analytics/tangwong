@@ -71,7 +71,7 @@ function walkable(id: (typeof STARTERS)[number]) {
         x >= o.px - DOOR_REACH && x <= o.px + w + DOOR_REACH && y >= o.top - DOOR_REACH && y <= o.top + 32 + DOOR_REACH
       );
     });
-  const hit = (x: number, y: number) => blocked(x, y, FOOT) || (blocked(x, y, atDoor(x, y) ? DOORWAY : COMFY) && true);
+  const hit = (x: number, y: number) => blocked(x, y, FOOT) || blocked(x, y, atDoor(x, y) ? DOORWAY : COMFY);
   // flood fill from the arrival
   const seen = new Set<string>();
   const todo: [number, number][] = [[plan.spawn!.x, plan.spawn!.y]];
@@ -102,7 +102,8 @@ function walkable(id: (typeof STARTERS)[number]) {
   while (todo2.length) {
     const [x, y] = todo2.pop()!;
     const k = `${x},${y}`;
-    if (outside.has(k) || hit(x, y) || inRoom(x, y)) continue;
+    // Every route outside also exists in the first walk. Reuse its collision decisions.
+    if (outside.has(k) || !seen.has(k) || inRoom(x, y)) continue;
     outside.add(k);
     todo2.push([x + STEP, y], [x - STEP, y], [x, y + STEP], [x, y - STEP]);
   }

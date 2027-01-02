@@ -1,7 +1,22 @@
 import type { CalRule } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { calClash, calDates, calFree, calIcs, DAY_MINS, dateOf, dayNr, type Span } from '../src/calendar-rust';
+import {
+  calClash,
+  calDates,
+  calFree,
+  calIcs,
+  calMoments,
+  DAY_MINS,
+  dateOf,
+  dayNr,
+  type Moment,
+  msOf,
+  type Search,
+  type Span,
+  thaiMinutes,
+} from '../src/calendar-rust';
 import { workDays } from '../src/leave-rust';
+import { bytes, wasm } from '../src/wasm';
 
 /* The kernels have their own tests in rust/src/calendar. This is what the Worker hands over, and how it reads the answer. */
 
@@ -13,6 +28,15 @@ const days = (first: string, rule: CalRule, work = plain, to = '2030-12-31', lim
   calDates(dayNr(first), rule, work, dayNr(first) - 31, dayNr(to), limit).map(([own, shown]) =>
     own === shown ? dateOf(own) : `${dateOf(own)} > ${dateOf(shown)}`,
   );
+
+it('finds the answer also when the call made the memory grow', () => {
+  // this stands first: nothing before it has asked for memory, and the list of the kernel needs some
+  const before = wasm.memory.buffer;
+  expect(calMoments(['card'], () => [msOf('2027-01-05', 60)], '2027-01-05', '2027-01-05')).toEqual([
+    { row: 'card', at: { day: '2027-01-05', t1: 60, mins: 0 } },
+  ]);
+  expect(wasm.memory.buffer === before).toBe(false);
+});
 
 it('knows every unit of a rule', () => {
   const three = { every: 1, count: 3 };
@@ -68,10 +92,133 @@ it('searches fewer days rather than leave somebody out', () => {
   expect(at(nights(10)).map(Math.floor)).toEqual([0, 1, 2, 3, 4]);
   expect(at(nights(1200)).map(Math.floor)).toEqual([0, 1, 2, 3]);
   expect(at(nights(6000))).toEqual([]);
+  // 5,461 triples fit into 64 KiB. Even the last row can rule out the only proposal.
+  const last = Array.from({ length: 5460 }, () => [0, 0, 1] as const);
+  const one = { ...search, days: [0], people: 2 };
+  expect(calFree({ ...one, busy: last })).toEqual([{ from: 540, away: [] }]);
+  expect(calFree({ ...one, busy: [...last, [1, 540, 600]] })).toEqual([{ from: 540, away: [1] }]);
+  expect(calFree({ ...one, busy: [...last, [1, 540, 600], [0, 0, 1]] })).toEqual([]);
   // the one who is asked is busy, so nobody would be there
   expect(calFree({ ...search, busy: [[0, 0, 5 * DAY_MINS]] })).toEqual([]);
   // a search that makes no sense finds nothing
   expect(calFree({ ...search, mins: 0, busy: [] })).toEqual([]);
+});
+
+/** Reference: rank every time together, then enforce the per-day limit and overlaps. */
+function freeByHand(s: Search) {
+  const all: { from: number; away: number[] }[] = [];
+  for (const day of s.days) {
+    for (let at = s.open; at + s.mins <= s.close; at += 30) {
+      const from = day * DAY_MINS + at;
+      if (from < s.now) continue;
+      const away = new Set<number>();
+      for (const [who, start, end] of s.busy) if (start < from + s.mins && from < end) away.add(who);
+      if (away.size < s.people) all.push({ from, away: [...away].sort((a, b) => a - b) });
+    }
+  }
+  const chosen: typeof all = [];
+  for (const slot of all.sort((a, b) => a.away.length - b.away.length || a.from - b.from)) {
+    if (chosen.length === s.limit) break;
+    const same = chosen.filter((other) => Math.floor(other.from / DAY_MINS) === Math.floor(slot.from / DAY_MINS));
+    if (same.length < 3 && same.every((other) => Math.abs(other.from - slot.from) >= s.mins)) chosen.push(slot);
+  }
+  return chosen;
+}
+
+it('preserves the global order and the exact people away across day and mask boundaries', () => {
+  const base = { open: 540, close: 1080, mins: 60, days: [0, 1, 2, 4, 27], now: 550, limit: 12 };
+  for (const people of [1, 2, 7, 8, 9, 31, 32, 33, 49, 50, 51, 63, 64, 65, 128, 255, 256]) {
+    const busy = Array.from({ length: 120 }, (_, i) => {
+      const at = base.days[i % base.days.length]! * DAY_MINS + ((i * 313) % DAY_MINS);
+      return [(i * 41) % people, at, at + 30 + ((i * 97) % DAY_MINS)] as const;
+    });
+    for (const [mins, limit] of [
+      [5, 1],
+      [45, 12],
+      [120, 4],
+      [540, 10],
+    ] as const) {
+      const search = { ...base, people, busy, mins, limit };
+      expect(calFree(search), JSON.stringify({ people, mins, limit })).toEqual(freeByHand(search));
+    }
+  }
+});
+
+it('copies the masks before reusing scratch space and clears both input and output', () => {
+  const away = [0, 7, 8, 31, 32, 49, 63, 64, 127, 128, 191, 192, 255];
+  const search = { people: 256, mins: 60, open: 540, close: 600, days: [0], now: 0, limit: 12 };
+  const busy = [...away, 49].reverse().map((who) => [who, 540, 600] as const);
+  const first = calFree({ ...search, busy });
+  expect(
+    bytes()
+      .subarray(0, busy.length * 12)
+      .some(Boolean),
+  ).toBe(false);
+  expect(calFree({ ...search, busy: [] })).toEqual([{ from: 540, away: [] }]);
+  expect(bytes().subarray(0, 36).some(Boolean)).toBe(false);
+  expect(first).toEqual([{ from: 540, away }]);
+  for (const people of [0, 1.5, 257]) expect(calFree({ ...search, busy, people })).toEqual([]);
+});
+
+type Span2 = readonly [start: number, end?: number];
+/** The reference: where a moment is in Thai time, with the clock of the browser. */
+function momentsByHand(rows: readonly Span2[], from: string, to: string, limit: number) {
+  const day = (at: number) => new Date(at + 7 * 3_600_000).toISOString().slice(0, 10);
+  const minute = (at: number) => Math.floor(at / 60_000) * 60_000;
+  return rows
+    .map(([start, end = start], row) => ({ row, a: minute(start), b: Math.max(minute(start), minute(end)) }))
+    .map((r) => ({ ...r, first: day(r.a), last: day(Math.max(r.a, r.b - 60_000)) }))
+    .filter((r) => r.first <= to && r.last >= from)
+    .sort((x, y) => x.a - y.a || x.row - y.row)
+    .slice(0, limit)
+    .map(({ row, a, b, first, last }): { row: number; at: Moment } => {
+      const days = dayNr(last) - dayNr(first) + 1;
+      const whole = b - a >= 86_400_000;
+      return {
+        row,
+        at: whole
+          ? { day: first, ...(days > 1 && { days }) }
+          : { day: first, t1: (a - msOf(first, 0)) / 60_000, mins: (b - a) / 60_000 },
+      };
+    });
+}
+
+it('puts moments on their days in Thai time', () => {
+  // one in the morning in Bangkok is still the day before in UTC
+  const due = Date.parse('2027-01-04T18:00:00Z');
+  expect(calMoments(['card'], () => [due], '2027-01-05', '2027-01-05')).toEqual([
+    { row: 'card', at: { day: '2027-01-05', t1: 60, mins: 0 } },
+  ]);
+  expect(msOf('2027-01-05', 60)).toBe(due);
+  expect(dateOf(Math.floor(thaiMinutes(due) / DAY_MINS))).toBe('2027-01-05');
+  // numbers that look random and are the same on every run
+  let n = 31;
+  const roll = (sides: number) => {
+    n = (Math.imul(n, 1_103_515_245) + 12_345) >>> 0;
+    return (n >>> 16) % sides;
+  };
+  const start = msOf('2027-01-01', 0);
+  for (let i = 0; i < 400; i++) {
+    const rows = Array.from({ length: roll(12) }, (): Span2 => {
+      const at = start + roll(20 * 96) * 900_000 + roll(60_000);
+      // nothing, hours, days, and an end before the beginning
+      const length = [undefined, roll(40) * 900_000, roll(5) * 86_400_000, -roll(9) * 900_000][roll(4)];
+      return length === undefined ? [at] : [at, at + length];
+    });
+    const from = dateOf(dayNr('2027-01-01') + roll(18));
+    const to = dateOf(dayNr(from) + roll(8));
+    const limit = 1 + roll(12);
+    const places = rows.map((_, place) => place);
+    expect(
+      calMoments(places, (place) => rows[place]!, from, to, limit),
+      JSON.stringify({ rows, from, to, limit }),
+    ).toEqual(momentsByHand(rows, from, to, limit));
+  }
+  // what makes no sense is left out, and so is what is more than any room keeps
+  expect(calMoments([Number.NaN, due], (at) => [at], '2027-01-01', '2027-01-31')).toHaveLength(1);
+  const many = Array.from({ length: 5000 }, () => due);
+  expect(calMoments(many, (at) => [at], '2027-01-01', '2027-01-31')).toHaveLength(4096);
+  expect(calMoments([], () => [due], '2027-01-01', '2027-01-31')).toEqual([]);
 });
 
 it('writes the entries as other programs read them', () => {

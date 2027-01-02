@@ -10,6 +10,7 @@ import {
   pushAsked,
   pushHouses,
   pushInfo,
+  pushLocalOnly,
   pushMuted,
   pushSupport,
   refreshPush,
@@ -244,6 +245,33 @@ describe('turning push on and off', () => {
     expect(pushAsked(h)).toBe(false);
   });
 
+  it('keeps a subscribed house on when the worker times out or the browser cannot read its subscription', async () => {
+    const house = freshHouse();
+    const a = spyApi();
+    const b = browser();
+    await turnOnPush(house);
+    const worker = navigator.serviceWorker;
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: new Promise(() => undefined) },
+    });
+    vi.useFakeTimers();
+    const off = expect(turnOffPush(house)).rejects.toBeInstanceOf(PushError);
+    await vi.advanceTimersByTimeAsync(6100);
+    await off;
+    expect(pushAsked(house)).toBe(true);
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: worker });
+    const manager = (await worker.ready).pushManager;
+    vi.spyOn(manager, 'getSubscription').mockRejectedValueOnce(new DOMException('busy'));
+    await expect(turnOffPush(house)).rejects.toBeInstanceOf(PushError);
+    expect(pushAsked(house)).toBe(true);
+    expect(a.off).not.toHaveBeenCalled();
+    expect(b.current()?.unsubscribed).toBe(false);
+    await turnOffPush(house);
+    expect(a.off).toHaveBeenCalledWith(house, b.current()?.endpoint);
+    expect(pushAsked(house)).toBe(false);
+  });
+
   it('a test push goes to this browser, and fails without a subscription', async () => {
     const h = freshHouse();
     browser();
@@ -288,6 +316,69 @@ describe('refreshing push when a house opens', () => {
     localStorage.setItem('tw-push', JSON.stringify([h]));
     expect(await refreshPush(h)).toBe(false);
     expect(a.on).not.toHaveBeenCalled();
+  });
+
+  it('shares one pending renewal per house, releases its timer and retries after failure', async () => {
+    vi.useFakeTimers();
+    const house = freshHouse();
+    browser();
+    const a = spyApi();
+    await turnOnPush(house);
+    expect(vi.getTimerCount()).toBe(0);
+    a.on.mockRejectedValueOnce(new Error('offline'));
+    const first = refreshPush(house);
+    expect(refreshPush(house)).toBe(first);
+    await expect(first).rejects.toThrow('offline');
+    expect(a.on).toHaveBeenCalledTimes(2);
+    expect(await refreshPush(house)).toBe(true);
+    expect(a.on).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('waits for a pending registration before removing it so a slow refresh cannot turn it on again', async () => {
+    vi.useFakeTimers();
+    const house = freshHouse();
+    browser();
+    const a = spyApi();
+    await turnOnPush(house);
+    let finish!: () => void;
+    a.on.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return {};
+    });
+    const renewal = refreshPush(house);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(a.on).toHaveBeenCalledTimes(2);
+    const off = turnOffPush(house);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(a.off).not.toHaveBeenCalled();
+    finish();
+    await Promise.all([renewal, off]);
+    expect(a.off).toHaveBeenCalledOnce();
+    expect(pushAsked(house)).toBe(false);
+  });
+
+  it('changes the open settings from tab-only to background delivery only after the house confirms refresh', async () => {
+    const house = freshHouse();
+    const a = spyApi();
+    const b = browser();
+    b.subscribe.mockRejectedValueOnce(new DOMException('offline'));
+    await expect(turnOnPush(house)).rejects.toBeInstanceOf(PushError);
+    const root = document.body.appendChild(document.createElement('div'));
+    try {
+      act(() => render(h(PushSwitch, { house }), root));
+      await vi.waitFor(() => expect(root.textContent).toContain('แจ้งเตือนเฉพาะเมื่อเปิดบ้านนี้อยู่'));
+      a.on.mockRejectedValueOnce(new Error('offline'));
+      await expect(refreshPush(house)).rejects.toThrow('offline');
+      expect(pushLocalOnly(house)).toBe(true);
+      expect(await refreshPush(house)).toBe(true);
+      expect(pushLocalOnly(house)).toBe(false);
+      await vi.waitFor(() => expect(root.textContent).toContain('เด้งขึ้นแม้ไม่ได้เปิดบ้าน'));
+      expect(root.querySelector('.nstest')?.textContent).toBe('ส่งทดสอบ');
+    } finally {
+      act(() => render(null, root));
+      root.remove();
+    }
   });
 
   it('gives up waiting for a service worker that never gets ready (the dev server registers none)', async () => {
@@ -432,6 +523,44 @@ describe('Brave', () => {
     // choices are kept on this device even though the house cannot be told
     await setPushMuted(house, 4);
     expect(pushMuted(house)).toBe(4);
+    await turnOffPush(house);
+    expect(pushAsked(house)).toBe(false);
+    expect(pushLocalOnly(house)).toBe(false);
+  });
+
+  it('labels tab-only notices and lets the test button retry with the same preferences', async () => {
+    const house = freshHouse();
+    const b = browser();
+    const a = spyApi();
+    b.subscribe.mockRejectedValueOnce(new DOMException('offline')).mockRejectedValueOnce(new DOMException('offline'));
+    const root = document.body.appendChild(document.createElement('div'));
+    try {
+      act(() => render(h(PushSwitch, { house }), root));
+      const toggle = () => root.querySelector<HTMLInputElement>('.nshero input')!;
+      const retry = () => root.querySelector<HTMLButtonElement>('.nstest')!;
+      await vi.waitFor(() => expect(toggle()?.disabled).toBe(false));
+      act(() => toggle().click());
+      await vi.waitFor(() => expect(root.textContent).toContain('แจ้งเตือนเฉพาะเมื่อเปิดบ้านนี้อยู่'));
+      expect(toggle().checked).toBe(true);
+      expect(root.textContent).not.toContain('เด้งขึ้นแม้ไม่ได้เปิดบ้าน');
+      expect(retry().textContent).toBe('ลองเปิดและส่งทดสอบ');
+      await setPushMuted(house, PUSH_MUTE.preview);
+      act(() => retry().click());
+      await vi.waitFor(() => {
+        expect(b.subscribe).toHaveBeenCalledTimes(2);
+        expect(retry().disabled).toBe(false);
+      });
+      expect(a.test).not.toHaveBeenCalled();
+      expect(pushLocalOnly(house)).toBe(true);
+      act(() => retry().click());
+      await vi.waitFor(() => expect(a.test).toHaveBeenCalledWith(house, b.current()?.endpoint));
+      expect(a.on).toHaveBeenCalledWith(house, expect.objectContaining({ muted: PUSH_MUTE.preview }));
+      expect(retry().textContent).toBe('ส่งทดสอบ');
+      expect(root.textContent).toContain('เด้งขึ้นแม้ไม่ได้เปิดบ้าน');
+    } finally {
+      act(() => render(null, root));
+      root.remove();
+    }
   });
 
   it('does not pretend to save a choice when the device is only missing for now (the house may still push)', async () => {

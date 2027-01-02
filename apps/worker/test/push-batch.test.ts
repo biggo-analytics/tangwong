@@ -91,6 +91,7 @@ describe('push endpoints', () => {
   it('takes only the push services of the major browsers, over https', () => {
     for (const ok of [
       'https://fcm.googleapis.com/fcm/send/abc:def',
+      'https://jmt17.google.com/fcm/send/abc-_123:def',
       'https://updates.push.services.mozilla.com/wpush/v2/gAAAA',
       'https://web.push.apple.com/QGuQyavXutnMDDS',
       'https://wns2-par02p.notify.windows.com/w/?token=BQYAAAB',
@@ -98,6 +99,14 @@ describe('push endpoints', () => {
       expect(pushEndpointOk(ok, env)).toBe(true);
     for (const bad of [
       'http://fcm.googleapis.com/fcm/send/abc',
+      'https://jmt17.google.com/',
+      'https://jmt17.google.com/fcm/send/',
+      'https://jmt17.google.com/fcm/send/a/b',
+      'https://jmt17.google.com/fcm/send/abc?next=elsewhere',
+      'https://jmt17.google.com/fcm/send/abc#hash',
+      'https://jmt17.google.com.example/fcm/send/abc',
+      'https://other.google.com/fcm/send/abc',
+      'https://bad.jmt17.google.com/fcm/send/abc',
       'https://fcm.googleapis.com:8443/fcm/send/abc',
       'https://evil.example/fcm.googleapis.com',
       'https://fcm.googleapis.com.evil.example/x',

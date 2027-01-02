@@ -1,5 +1,18 @@
 [
   {
+    "id": "github-card-days",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "วันในห้องแชทไม่สลับไปมาเมื่อการ์ด GitHub อัปเดต",
+      "การ์ดอยู่ที่เดิมในวันที่เข้ามาครั้งแรก เวลาที่สถานะเปลี่ยนล่าสุดเขียนไว้ในแถวว่า อัปเดต"
+    ],
+    "en": [
+      "Days no longer jump back and forth when a GitHub card updates",
+      "A card stays under the day it first came. The row says when it last changed (อัปเดต)."
+    ]
+  },
+  {
     "id": "house-settings-rows",
     "day": null,
     "kind": "improved",
@@ -10,6 +23,162 @@
     "en": [
       "House settings are now tidy rows that are easier to scan",
       "Each subject has its own card, with switches for on and off. Press a row to change the theme or see the history. Deleting the house is last and has to be opened first."
+    ]
+  },
+  {
+    "id": "loans-house-switch",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สลับบ้านแล้วเห็นรายการยืมชิปของบ้านที่เปิดอยู่",
+      "เมื่อเปลี่ยนบ้านระหว่างรอโหลด ระบบจะแยกรายการยืมชิปของแต่ละบ้าน และไม่แจ้งข้อเสนอค้างจากบ้านที่ปิดไปแล้ว"
+    ],
+    "en": [
+      "Switching houses keeps chip loans separate",
+      "When you switch houses while loans load, a late reply from the previous house no longer replaces your current list or announces an old offer."
+    ]
+  },
+  {
+    "id": "pokdeng-bot-winnings",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป๊อกเด้ง เล่นกับบอทได้ชิปไม่เกินที่ตัวเองเสี่ยง",
+      "เมื่อเล่นกับบอท ผู้เล่นได้ต่อตาไม่เกินชิปที่มีบนโต๊ะ เจ้ามือได้จากบอทรวมกันไม่เกินชิปที่มีตอนเริ่มตา ระหว่างคนด้วยกันคิดเหมือนเดิม ตาที่มีคนเดียวเล่นกับบอทไม่นับในลีก และข้อความตอนกดเริ่มใหม่บอกตรงตามที่เกิดขึ้นจริงแล้ว"
+    ],
+    "en": [
+      "Pok Deng: against bots you win no more than you risk",
+      "Against bots a player wins at most the chips they have, and a dealer at most what they started the round with. Between people nothing changes. One person alone with bots no longer counts in the league, and the start-over message is corrected."
+    ]
+  },
+  {
+    "id": "github-room-history",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ห้องแชทที่รับข่าว GitHub แสดงประวัติครบและเลื่อนดูได้",
+      "เปิดห้องแล้วเห็นอัปเดตเก่าทั้งหมด ไม่ได้เหลือแค่อันล่าสุด เลื่อนขึ้นเพื่อดูย้อนหลังได้ และการ์ดจะไม่ถูกลบเมื่อเกิน 60 ใบอีกแล้ว"
+    ],
+    "en": [
+      "Chat rooms with GitHub news show their history and scroll",
+      "Opening a room shows the earlier updates, not only the newest one. Scroll up for older ones, and cards are no longer removed after the newest 60."
+    ]
+  },
+  {
+    "id": "builder-door-spot",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ประตูของห้องใหม่และเครื่องมือประตูอยู่ถูกที่แล้ว",
+      "ห้องพร้อมใช้มาพร้อมประตูบานเดียว หันเข้าหาทางเดินที่ใกล้ที่สุดหรืออยู่ผนังด้านล่าง และเครื่องมือประตูวางประตูตรงจุดที่ชี้ รวมถึงผนังสูงด้านล่างห้อง"
+    ],
+    "en": [
+      "Doors now go where you expect",
+      "A ready-made room comes with one door, facing the nearest corridor or on its bottom wall, and the door tool places doors where you point, including on the tall wall under a room."
+    ]
+  },
+  {
+    "id": "calendar-leave-trello",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปฏิทินบ้านมีใบลา วันหยุด และการ์ด Trello ของทีมครบแล้ว",
+      "ขอลาจากวันในปฏิทินได้เลย ใบลาที่รออนุมัติขึ้นให้คนขอและผู้อนุมัติเห็น การ์ด Trello ที่มีวันครบกำหนด งาน นัด และวันลาในพื้นที่ทีมขึ้นให้คนในห้องนั้น และปฏิทินของบอร์ดงานบอกวันหยุดกับคนที่ลาด้วย"
+    ],
+    "en": [
+      "Leave, holidays and the team's Trello cards are all in the house calendar",
+      "Ask for leave from a day of the calendar. Requests that wait show to whoever asked and whoever approves. Trello cards with a due date, tasks, appointments and leave of a team space show to the people of that room. The calendar of a task board shows holidays and who is away too."
+    ]
+  },
+  {
+    "id": "off-today-signs",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เห็นทันทีว่าวันนี้หยุดหรือใครลา",
+      "ห้องประชุม ชื่อคนบนแผนที่ ห้องส่วนตัว โต๊ะประจำ และรายชื่อในบ้านมีป้ายบอกวันหยุดและคนที่ลาวันนี้ ถ้าลาเป็นชั่วโมงจะบอกเวลา และป้ายหายเองเมื่อครบเวลา"
+    ],
+    "en": [
+      "See at once whether today is a holiday or who is on leave",
+      "Meeting rooms, names on the map, private rooms, desks and the lists of people say that it is a holiday or who is on leave today. Leave by the hour shows its time, and the sign goes away when it is over."
+    ]
+  },
+  {
+    "id": "annual-leave-by-hour",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ลาพักร้อนเป็นชั่วโมงได้",
+      "เลือกช่วงเวลา เช่น 10:00–12:00 น. แล้วหักเท่าที่ลาจริง วันทำงานหนึ่งวันนับ 8 ชั่วโมง ไม่นับพักเที่ยง 12:00–13:00 น. คนที่จัดการฟอร์มปิดได้ที่ กฎวันลา"
+    ],
+    "en": [
+      "Annual leave by the hour",
+      "Pick a time such as 10:00 to 12:00 and only those hours are taken off your days. A working day is 8 hours and lunch from 12:00 to 13:00 is not counted. Whoever manages the forms can switch it off under กฎวันลา (leave rules)."
+    ]
+  },
+  {
+    "id": "camera-switch-in-call",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปลี่ยนกล้องระหว่างคอลได้",
+      "เมื่อเปิดกล้องและเครื่องมีกล้องมากกว่าหนึ่งตัว บนโทรศัพท์กด สลับกล้อง เพื่อเปลี่ยนระหว่างกล้องหน้ากับกล้องหลัง บนคอมพิวเตอร์กด เลือกกล้อง แล้วเลือกจากรายชื่อ โดยไม่ต้องวางสาย"
+    ],
+    "en": [
+      "Change camera during a call",
+      "While your camera is on and the device has more than one, press สลับกล้อง (switch camera) on a phone to turn between the front and back cameras, or เลือกกล้อง (choose camera) on a computer to pick from a list. The call goes on."
+    ]
+  },
+  {
+    "id": "chat-closes-on-other-screen",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แชทไม่ค้างทับหน้าอื่นแล้ว",
+      "เมื่อเปิดคอลทั้งบ้าน ห้องประชุม โต๊ะเกม หน้าต่างอื่นของบ้าน หรือเมนูบนแถบด้านล่าง แผงแชทจะปิดให้เอง"
+    ],
+    "en": [
+      "Chat no longer stays on top of other screens",
+      "The chat panel now closes by itself when you open the house call, a meeting room, a game table, another window of the house or a menu of the bottom bar."
+    ]
+  },
+  {
+    "id": "github-feed-rows",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "อัปเดต GitHub ในแชทเป็นแถวแน่น และตั้งค่า GitHub ของบ้านเห็น 2 ขั้น",
+      "อัปเดตของ repo เดียวกันรวมเป็นกลุ่ม อัปเดตละ 2 บรรทัด กดดูชื่อเต็มและปุ่มเปิดได้ หน้าตั้งค่าบ้านมีปุ่ม ไปติ๊กที่ GitHub กับ ดึงรายชื่อมาเลือก ไม่ต้องกดโหลดเอง"
+    ],
+    "en": [
+      "GitHub updates in chat are compact rows, and house settings show two steps",
+      "Updates from one repository are grouped, two lines each, with the whole name and the open buttons on a tap. House settings have go-and-tick-on-GitHub and fetch-the-list buttons, with nothing to reload by hand."
+    ]
+  },
+  {
+    "id": "walkway-warning",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "วางของแล้วปิดทางเดิน ระบบจะเตือน",
+      "หลังวางหรือย้ายของตอนแต่งบ้าน ถ้ามีประตูหรือที่นั่งที่เดินไปไม่ถึง แผนที่จะแสดงจุดนั้น แล้วเลือกได้ว่า ย้ายไปที่ว่างใกล้สุด หรือ ปล่อยไว้"
+    ],
+    "en": [
+      "A warning when furniture blocks the way",
+      "After you place or move a piece while decorating, if a door or a seat can no longer be reached, the map marks it. Choose ย้ายไปที่ว่างใกล้สุด (move to the nearest free spot) or ปล่อยไว้ (leave it)."
+    ]
+  },
+  {
+    "id": "one-game-art-credit",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เครดิตภาพในเกมรวมไว้ที่เดียว",
+      "หน้าต่างโปรไฟล์แสดงบรรทัด ภาพในเกม: LimeZu (limezu.itch.io) และไม่มีเครดิตในแผงแต่งบ้านกับแผงสร้างห้องแล้ว"
+    ],
+    "en": [
+      "The game art credit is now in one place",
+      "The profile window shows Game art by LimeZu (limezu.itch.io), and the decorating and room building panels no longer show a credit."
     ]
   },
   {
@@ -36,6 +205,32 @@
     "en": [
       "Choosing new GitHub repositories is now part of the list",
       "After pressing เพิ่ม repo (add a repository) in house settings, a button under the list, เลือก repo เพิ่มในหน้า GitHub (choose more repositories on GitHub), takes you to pick repositories that are not listed yet. It replaces the separate link beside the buttons."
+    ]
+  },
+  {
+    "id": "line-event-share-devices",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แชร์นัดผ่าน LINE ได้จากคอมพิวเตอร์",
+      "บนคอมพิวเตอร์ ปุ่มแชร์เปิดหน้าส่งข้อความของ LINE บนมือถือเปิดแอป สมาชิกคัดลอกลิงก์นัดครั้งที่เลือกได้ เจ้าของบ้านเห็นว่าบอทพร้อมส่งสรุปหรือยังและขอรหัสใหม่ได้เมื่อรหัสเดิมหมดอายุ"
+    ],
+    "en": [
+      "Share an event from a computer with LINE",
+      "The share button opens LINE web sharing on desktop and the app on mobile. Copy a link to the selected date for house members. Owners can check bot availability and replace an expired group code."
+    ]
+  },
+  {
+    "id": "browser-push-delivery",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รับแจ้งเตือนจาก Chrome รุ่นใหม่",
+      "รองรับปลายทางแจ้งเตือนใหม่ของ Chrome หากรับได้เฉพาะตอนเปิดบ้าน การตั้งค่าจะแจ้งให้ทราบและให้ลองเชื่อมต่ออีกครั้ง"
+    ],
+    "en": [
+      "Receive notifications in newer Chrome versions",
+      "Updated support for Chrome push delivery. If alerts only work with the house open, notification settings explain the limit and let you retry."
     ]
   },
   {
@@ -122,7 +317,10 @@
     "id": "newyear-clock-true-time",
     "day": null,
     "kind": "fixed",
-    "th": ["นับถอยหลังปีใหม่ตรงกับเวลาจริง", "นาฬิกาบนแผนที่เทียบเวลากับเซิร์ฟเวอร์เป็นระยะและเมื่อกลับมาที่หน้าจอ"],
+    "th": [
+      "นับถอยหลังปีใหม่ตรงกับเวลาจริง",
+      "นาฬิกาบนแผนที่เทียบเวลากับเซิร์ฟเวอร์เป็นระยะและเมื่อกลับมาที่หน้าจอ"
+    ],
     "en": [
       "The New Year countdown keeps true time",
       "The clock on the map checks itself against the server, also when you come back to the screen."
@@ -146,7 +344,10 @@
     "id": "stumps-pick-at-once",
     "day": null,
     "kind": "improved",
-    "th": ["ตอไม้กลางป่า กดแล้วเห็นทันที", "เลือกรอบถัดไประหว่างที่ไพ่รอบก่อนยังเปิดอยู่ จะเห็นการ์ดจางของคุณขึ้นทันทีที่กด"],
+    "th": [
+      "ตอไม้กลางป่า กดแล้วเห็นทันที",
+      "เลือกรอบถัดไประหว่างที่ไพ่รอบก่อนยังเปิดอยู่ จะเห็นการ์ดจางของคุณขึ้นทันทีที่กด"
+    ],
     "en": [
       "Stumps shows your pick at once",
       "Pick for the next round while the last cards are still out and your faded card appears the moment you tap."
@@ -265,8 +466,14 @@
     "id": "office-live-work",
     "day": null,
     "kind": "new",
-    "th": ["ดูสถานะงานจากของในบ้าน", "ป้ายโครงการในออฟฟิศแสดงงานที่ยังเปิดและงานเกินกำหนดตามสิทธิ์ของคุณ"],
-    "en": ["See project status in the office", "Project signs show open and overdue work for projects you can access."]
+    "th": [
+      "ดูสถานะงานจากของในบ้าน",
+      "ป้ายโครงการในออฟฟิศแสดงงานที่ยังเปิดและงานเกินกำหนดตามสิทธิ์ของคุณ"
+    ],
+    "en": [
+      "See project status in the office",
+      "Project signs show open and overdue work for projects you can access."
+    ]
   },
   {
     "id": "meeting-send-line",
@@ -286,7 +493,10 @@
     "day": null,
     "kind": "fixed",
     "top": true,
-    "th": ["กดลิงก์นัดใน LINE แล้วเจอนัดนั้นเลย", "ลิงก์พาไปยังรายละเอียดนัดที่แชร์หลังเข้าบ้าน แม้จะต้องเข้าสู่ระบบก่อน"],
+    "th": [
+      "กดลิงก์นัดใน LINE แล้วเจอนัดนั้นเลย",
+      "ลิงก์พาไปยังรายละเอียดนัดที่แชร์หลังเข้าบ้าน แม้จะต้องเข้าสู่ระบบก่อน"
+    ],
     "en": [
       "Open the exact event shared in LINE",
       "Shared links take members to the event details, even after signing in or joining the house."
@@ -296,7 +506,10 @@
     "id": "schedule-series-waitlist",
     "day": null,
     "kind": "new",
-    "th": ["นัดซ้ำทุกสัปดาห์และเข้าคิวสำรอง", "สร้างนัดหลายสัปดาห์ในครั้งเดียว ถ้าที่เต็มให้เข้าคิวสำรอง เมื่อมีที่ว่างระบบจะเลื่อนคิวให้ตามลำดับ"],
+    "th": [
+      "นัดซ้ำทุกสัปดาห์และเข้าคิวสำรอง",
+      "สร้างนัดหลายสัปดาห์ในครั้งเดียว ถ้าที่เต็มให้เข้าคิวสำรอง เมื่อมีที่ว่างระบบจะเลื่อนคิวให้ตามลำดับ"
+    ],
     "en": [
       "Weekly events and waiting lists",
       "Schedule several weeks at once. Join the waiting list for a full event and move up in order when a seat opens."
@@ -306,14 +519,23 @@
     "id": "visit-destinations",
     "day": null,
     "kind": "new",
-    "th": ["ส่งลิงก์ห้องประชุมหรือโต๊ะเกมให้เพื่อน", "คัดลอกลิงก์ไปยังห้องหรือโต๊ะที่ต้องการ คนเปิดลิงก์ยังต้องมีสิทธิ์เข้าใช้"],
-    "en": ["Share a meeting room or game table", "Copy a link to a room or table. The usual access checks still apply."]
+    "th": [
+      "ส่งลิงก์ห้องประชุมหรือโต๊ะเกมให้เพื่อน",
+      "คัดลอกลิงก์ไปยังห้องหรือโต๊ะที่ต้องการ คนเปิดลิงก์ยังต้องมีสิทธิ์เข้าใช้"
+    ],
+    "en": [
+      "Share a meeting room or game table",
+      "Copy a link to a room or table. The usual access checks still apply."
+    ]
   },
   {
     "id": "visit-lobby",
     "day": null,
     "kind": "new",
-    "th": ["รับแขกชั่วคราวผ่านห้องรอ", "เปิดวงแขกแยกจากบ้าน อนุมัติทีละคนเพื่อคุยหรือเล่นเกมโดยไม่ต้องเพิ่มสมาชิก ปิดวงแล้วลิงก์จะหมดอายุ"],
+    "th": [
+      "รับแขกชั่วคราวผ่านห้องรอ",
+      "เปิดวงแขกแยกจากบ้าน อนุมัติทีละคนเพื่อคุยหรือเล่นเกมโดยไม่ต้องเพิ่มสมาชิก ปิดวงแล้วลิงก์จะหมดอายุ"
+    ],
     "en": [
       "Admit temporary guests from a lobby",
       "Host a separate guest session and admit visitors individually for a conversation or game. Closing it expires the link."
@@ -323,8 +545,14 @@
     "id": "start-goal",
     "day": null,
     "kind": "new",
-    "th": ["เลือกว่าจะทำอะไรตอนเข้าบ้าน", "เริ่มที่แชท ห้องประชุม งานของฉัน หรือเกม หรือเลือกสำรวจบ้านตามปกติ"],
-    "en": ["Choose where to start", "Start with chat, meetings, your work or games, or explore the house as usual."]
+    "th": [
+      "เลือกว่าจะทำอะไรตอนเข้าบ้าน",
+      "เริ่มที่แชท ห้องประชุม งานของฉัน หรือเกม หรือเลือกสำรวจบ้านตามปกติ"
+    ],
+    "en": [
+      "Choose where to start",
+      "Start with chat, meetings, your work or games, or explore the house as usual."
+    ]
   },
   {
     "id": "work-inbox-sources",
@@ -356,7 +584,10 @@
     "id": "game-table-access",
     "day": null,
     "kind": "new",
-    "th": ["เลือกเพื่อนร่วมโต๊ะและบล็อกผู้เล่น", "ตั้งโต๊ะส่วนตัวและเลือกคนที่จะเล่นด้วย หรือบล็อกผู้เล่นที่ไม่ต้องการร่วมโต๊ะ"],
+    "th": [
+      "เลือกเพื่อนร่วมโต๊ะและบล็อกผู้เล่น",
+      "ตั้งโต๊ะส่วนตัวและเลือกคนที่จะเล่นด้วย หรือบล็อกผู้เล่นที่ไม่ต้องการร่วมโต๊ะ"
+    ],
     "en": [
       "Choose who can join a game table",
       "Set up a private table and select players, or block someone you do not want to play with."
@@ -366,7 +597,10 @@
     "id": "game-club-cup",
     "day": null,
     "kind": "new",
-    "th": ["จัดทัวร์นาเมนต์ในบ้าน", "ชวนเพื่อน 4 หรือ 8 คนแข่งโอเอ็กซ์หรือหมากฮอสไทย แล้วติดตามผลและคู่แข่งในรอบถัดไป"],
+    "th": [
+      "จัดทัวร์นาเมนต์ในบ้าน",
+      "ชวนเพื่อน 4 หรือ 8 คนแข่งโอเอ็กซ์หรือหมากฮอสไทย แล้วติดตามผลและคู่แข่งในรอบถัดไป"
+    ],
     "en": [
       "Host a tournament",
       "Organize a four- or eight-player tournament in tic-tac-toe or Thai checkers and follow the bracket."
@@ -376,7 +610,10 @@
     "id": "game-club-turns",
     "day": null,
     "kind": "new",
-    "th": ["เล่นเกมผลัดตาข้ามวัน", "ตั้งเวลาเดินแต่ละตาในโอเอ็กซ์หรือหมากฮอสไทย แล้วกลับมาเล่นต่อโดยไม่ต้องออนไลน์พร้อมกัน"],
+    "th": [
+      "เล่นเกมผลัดตาข้ามวัน",
+      "ตั้งเวลาเดินแต่ละตาในโอเอ็กซ์หรือหมากฮอสไทย แล้วกลับมาเล่นต่อโดยไม่ต้องออนไลน์พร้อมกัน"
+    ],
     "en": [
       "Take turns across days",
       "Set a turn deadline in tic-tac-toe or Thai checkers and return to the game when it is your turn."
@@ -386,7 +623,10 @@
     "id": "chat-record-clip",
     "day": null,
     "kind": "new",
-    "th": ["อัดคลิปสั้นอธิบายงานในแชท", "อัดหน้าจอ กล้อง หรือเสียงได้สูงสุด 60 วินาที ดูตัวอย่างก่อนแนบและกดส่ง"],
+    "th": [
+      "อัดคลิปสั้นอธิบายงานในแชท",
+      "อัดหน้าจอ กล้อง หรือเสียงได้สูงสุด 60 วินาที ดูตัวอย่างก่อนแนบและกดส่ง"
+    ],
     "en": [
       "Record a short explanation in chat",
       "Record up to 60 seconds of screen, camera or audio. Preview the clip before attaching and sending it."
@@ -423,7 +663,10 @@
     "id": "house-board-name",
     "day": null,
     "kind": "improved",
-    "th": ["บอร์ดใต้ถุนเปลี่ยนชื่อเป็นบอร์ดของบ้าน", "โน้ต ไวท์บอร์ด วาดทายคำ และไฟล์อยู่ที่เดิม ชื่อใหม่ตรงกับทุกบ้าน รวมถึงบ้านใหม่ที่ไม่มีใต้ถุน"],
+    "th": [
+      "บอร์ดใต้ถุนเปลี่ยนชื่อเป็นบอร์ดของบ้าน",
+      "โน้ต ไวท์บอร์ด วาดทายคำ และไฟล์อยู่ที่เดิม ชื่อใหม่ตรงกับทุกบ้าน รวมถึงบ้านใหม่ที่ไม่มีใต้ถุน"
+    ],
     "en": [
       "The board is now called the house board",
       "Notes, the whiteboard, draw and guess and the files are where they were. The new name fits every house, also a new one without the space under it."
@@ -433,7 +676,10 @@
     "id": "build-fold-reason",
     "day": null,
     "kind": "improved",
-    "th": ["พับการ์ดแล้วยังเห็นว่าทำไมวางไม่ได้", "ในแผงสร้างห้อง แม้พับการ์ดเครื่องมือไว้ ข้อความสีแดงบอกเหตุผลที่วางไม่ได้ยังแสดงอยู่"],
+    "th": [
+      "พับการ์ดแล้วยังเห็นว่าทำไมวางไม่ได้",
+      "ในแผงสร้างห้อง แม้พับการ์ดเครื่องมือไว้ ข้อความสีแดงบอกเหตุผลที่วางไม่ได้ยังแสดงอยู่"
+    ],
     "en": [
       "A folded card still says why it won't fit",
       "In the room builder, a folded tool card still shows the red reason something cannot be placed."
@@ -508,7 +754,10 @@
     "id": "fridge-beer",
     "day": null,
     "kind": "new",
-    "th": ["ตู้เย็นมีเบียร์แล้ว", "กด E ที่ตู้เย็นอาจได้เบียร์หนึ่งขวดมาถือ กด E อีกครั้งเพื่อดื่ม เพื่อนในบ้านเห็นขวดในมือและตอนดื่มเหมือนของกินอย่างอื่น"],
+    "th": [
+      "ตู้เย็นมีเบียร์แล้ว",
+      "กด E ที่ตู้เย็นอาจได้เบียร์หนึ่งขวดมาถือ กด E อีกครั้งเพื่อดื่ม เพื่อนในบ้านเห็นขวดในมือและตอนดื่มเหมือนของกินอย่างอื่น"
+    ],
     "en": [
       "There is beer in the fridge",
       "Press E at a fridge and you may take a bottle of beer. Press E again to drink it. Friends in the house see the bottle in your hand and the sip, like any other snack."
@@ -692,7 +941,10 @@
     "id": "erase-clears-this-device",
     "day": null,
     "kind": "fixed",
-    "th": ["ลบข้อมูลของฉันล้างเครื่องนี้ด้วย", "เมื่อลบข้อมูลส่วนบุคคล สิ่งที่เบราว์เซอร์นี้จำไว้ เช่น ฉบับร่างและการตั้งค่าของบ้าน จะถูกล้างไปพร้อมกัน"],
+    "th": [
+      "ลบข้อมูลของฉันล้างเครื่องนี้ด้วย",
+      "เมื่อลบข้อมูลส่วนบุคคล สิ่งที่เบราว์เซอร์นี้จำไว้ เช่น ฉบับร่างและการตั้งค่าของบ้าน จะถูกล้างไปพร้อมกัน"
+    ],
     "en": [
       "Erasing your data clears this device too",
       "When you erase your personal data, what this browser remembers, such as drafts and settings of houses, is cleared at the same time."
@@ -807,7 +1059,10 @@
     "id": "pip-ring-round",
     "day": null,
     "kind": "fixed",
-    "th": ["วงเขียวรอบคนที่กำลังพูดในหน้าต่างลอยกลมแล้ว", "ก่อนหน้านี้วงรอบรูปคนพูดในหน้าต่างลอยเป็นรูปไข่ ตอนนี้เป็นวงกลมพอดีรูป"],
+    "th": [
+      "วงเขียวรอบคนที่กำลังพูดในหน้าต่างลอยกลมแล้ว",
+      "ก่อนหน้านี้วงรอบรูปคนพูดในหน้าต่างลอยเป็นรูปไข่ ตอนนี้เป็นวงกลมพอดีรูป"
+    ],
     "en": [
       "The green ring around whoever is speaking in the floating window is round again",
       "The ring around a speaker's face in the floating window was stretched into an oval. It now fits the face."
@@ -832,14 +1087,23 @@
     "day": null,
     "kind": "fixed",
     "top": true,
-    "th": ["แชร์จอคมชัดขึ้น", "แชร์จอคมชัดขึ้น ตัวหนังสือและภาพพิกเซลไม่เบลอ"],
-    "en": ["Sharper screen sharing", "Shared screens look clearer: text and pixel art are much less blurry."]
+    "th": [
+      "แชร์จอคมชัดขึ้น",
+      "แชร์จอคมชัดขึ้น ตัวหนังสือและภาพพิกเซลไม่เบลอ"
+    ],
+    "en": [
+      "Sharper screen sharing",
+      "Shared screens look clearer: text and pixel art are much less blurry."
+    ]
   },
   {
     "id": "new-year-board-readable",
     "day": null,
     "kind": "fixed",
-    "th": ["กระดานนับถอยหลังอ่านออกแม้พลุแตกทับ", "เงามืดรอบพลุไม่บังตัวเลขกับปุ่มบนกระดาน และไม่บังปุ่มเล็กแล้ว"],
+    "th": [
+      "กระดานนับถอยหลังอ่านออกแม้พลุแตกทับ",
+      "เงามืดรอบพลุไม่บังตัวเลขกับปุ่มบนกระดาน และไม่บังปุ่มเล็กแล้ว"
+    ],
     "en": [
       "The countdown stays readable under a firework",
       "The dark sky around a firework no longer covers the numbers and buttons of the board, nor the small button."
@@ -1008,7 +1272,10 @@
     "id": "opens-by-itself-after-update",
     "day": null,
     "kind": "fixed",
-    "th": ["เปิดตั้งวงได้เองหลังอัปเดต", "ถ้าเปิดหน้าเว็บตอนที่ตั้งวงกำลังอัปเดตพอดี หน้าเว็บจะลองเปิดให้ใหม่เองในไม่กี่วินาที ไม่ต้องกดลองอีกครั้ง"],
+    "th": [
+      "เปิดตั้งวงได้เองหลังอัปเดต",
+      "ถ้าเปิดหน้าเว็บตอนที่ตั้งวงกำลังอัปเดตพอดี หน้าเว็บจะลองเปิดให้ใหม่เองในไม่กี่วินาที ไม่ต้องกดลองอีกครั้ง"
+    ],
     "en": [
       "TangWong opens by itself after an update",
       "If you open the page at the very moment of an update, it now tries again by itself within seconds. There is no need to press retry."
@@ -1084,7 +1351,10 @@
     "id": "board-card-link-opens",
     "day": null,
     "kind": "fixed",
-    "th": ["ลิงก์การ์ดงานเปิดได้ทุกครั้ง", "เปิดลิงก์ของการ์ด หรือกดแจ้งเตือนจากบอร์ดงาน แล้วการ์ดจะขึ้นมาเลย ไม่ค้างอยู่ที่หน้า “กำลังโหลด” อีก"],
+    "th": [
+      "ลิงก์การ์ดงานเปิดได้ทุกครั้ง",
+      "เปิดลิงก์ของการ์ด หรือกดแจ้งเตือนจากบอร์ดงาน แล้วการ์ดจะขึ้นมาเลย ไม่ค้างอยู่ที่หน้า “กำลังโหลด” อีก"
+    ],
     "en": [
       "A card's link opens every time",
       "Opening the link of a card, or a notice from a task board, shows the card and no longer hangs on “Loading”."
@@ -1255,7 +1525,10 @@
     "day": null,
     "kind": "fixed",
     "top": true,
-    "th": ["พิมพ์ข้อความต่อระหว่างส่งไฟล์ได้", "เมื่ออัปโหลดไฟล์เสร็จ ข้อความใหม่ที่กำลังพิมพ์ในแชทจะยังอยู่ในช่องเดิม กดส่งได้เมื่อพร้อม"],
+    "th": [
+      "พิมพ์ข้อความต่อระหว่างส่งไฟล์ได้",
+      "เมื่ออัปโหลดไฟล์เสร็จ ข้อความใหม่ที่กำลังพิมพ์ในแชทจะยังอยู่ในช่องเดิม กดส่งได้เมื่อพร้อม"
+    ],
     "en": [
       "Keep typing while files upload",
       "When an upload finishes, the next message stays in the chat box until you send it."
@@ -1305,8 +1578,14 @@
     "id": "locate-me-ring",
     "day": null,
     "kind": "improved",
-    "th": ["ปุ่มกลับมาที่ตัวฉันซูมเข้าใกล้ตัวคุณ", "กล้องเลื่อนกลับมาหาตัวคุณและซูมเข้าใกล้ กดเมื่อไรก็เห็นผล"],
-    "en": ["The locate-me button zooms in on you", "The camera glides back to your character and zooms in close."]
+    "th": [
+      "ปุ่มกลับมาที่ตัวฉันซูมเข้าใกล้ตัวคุณ",
+      "กล้องเลื่อนกลับมาหาตัวคุณและซูมเข้าใกล้ กดเมื่อไรก็เห็นผล"
+    ],
+    "en": [
+      "The locate-me button zooms in on you",
+      "The camera glides back to your character and zooms in close."
+    ]
   },
   {
     "id": "new-house-no-base",
@@ -1470,7 +1749,10 @@
     "id": "pack-grass-lawn",
     "day": null,
     "kind": "improved",
-    "th": ["สนามหญ้ารอบบ้านเป็นหญ้า LimeZu พร้อมกอหญ้าเล็ก ๆ", "บ้านธีมดั้งเดิม รวมถึงบ้านไร่ เปลี่ยนให้ทันที ธีมอื่นยังใช้พื้นเดิม"],
+    "th": [
+      "สนามหญ้ารอบบ้านเป็นหญ้า LimeZu พร้อมกอหญ้าเล็ก ๆ",
+      "บ้านธีมดั้งเดิม รวมถึงบ้านไร่ เปลี่ยนให้ทันที ธีมอื่นยังใช้พื้นเดิม"
+    ],
     "en": [
       "The lawn is now LimeZu grass with small tufts",
       "Houses with the default theme, farmhouses included, change right away. Other themes keep their own ground."
@@ -1560,7 +1842,10 @@
     "id": "narrow-activity-button",
     "day": null,
     "kind": "fixed",
-    "th": ["ปุ่มกิจกรรมไม่ทับแถบบนบนจอแคบ", "บนมือถือจอแคบ ปุ่มกิจกรรมย้ายลงมาอยู่ใต้กระดิ่งและยอดชิป จึงกดและอ่านได้ครบทั้งสองอย่าง"],
+    "th": [
+      "ปุ่มกิจกรรมไม่ทับแถบบนบนจอแคบ",
+      "บนมือถือจอแคบ ปุ่มกิจกรรมย้ายลงมาอยู่ใต้กระดิ่งและยอดชิป จึงกดและอ่านได้ครบทั้งสองอย่าง"
+    ],
     "en": [
       "The activity button no longer covers the top bar",
       "On narrow phones the activity button now sits below the bell and chip balance, so all of them stay readable and tappable."
@@ -1570,7 +1855,10 @@
     "id": "ground-floors",
     "day": null,
     "kind": "new",
-    "th": ["พื้นห้องและทางเดินมีให้เลือกเพิ่ม 13 แบบ", "หญ้า ดิน ทราย น้ำ ลานอิฐ ทางเท้า และยางมะตอย เลือกได้ในโหมดสร้างห้อง"],
+    "th": [
+      "พื้นห้องและทางเดินมีให้เลือกเพิ่ม 13 แบบ",
+      "หญ้า ดิน ทราย น้ำ ลานอิฐ ทางเท้า และยางมะตอย เลือกได้ในโหมดสร้างห้อง"
+    ],
     "en": [
       "13 more floors for rooms and hallways",
       "Grass, earth, sand, water, brick paving, pavements and asphalt, in the room builder."
@@ -1792,7 +2080,10 @@
     "day": null,
     "kind": "fixed",
     "top": true,
-    "th": ["กลับหน้าแรกจากในบ้านได้บนมือถือ", "เปิดเมนู ☰ แล้วแตะ กลับหน้าแรก · สลับบ้าน แถวแรก ยังเป็นสมาชิกของบ้านอยู่"],
+    "th": [
+      "กลับหน้าแรกจากในบ้านได้บนมือถือ",
+      "เปิดเมนู ☰ แล้วแตะ กลับหน้าแรก · สลับบ้าน แถวแรก ยังเป็นสมาชิกของบ้านอยู่"
+    ],
     "en": [
       "Go back to your house list from a phone",
       "Open the ☰ menu and tap the first row, กลับหน้าแรก · สลับบ้าน (home, switch house). You stay a member of the house."
@@ -2000,7 +2291,10 @@
     "id": "no-tap-highlight",
     "day": null,
     "kind": "fixed",
-    "th": ["ไม่มีแถบสีฟ้าตอนแตะแล้ว", "แตะปุ่มหรือลิงก์บนมือถือ Android แล้วไม่มีแถบสีฟ้าขึ้นอีก ปุ่มยังเปลี่ยนสีตอนกดเหมือนเดิม"],
+    "th": [
+      "ไม่มีแถบสีฟ้าตอนแตะแล้ว",
+      "แตะปุ่มหรือลิงก์บนมือถือ Android แล้วไม่มีแถบสีฟ้าขึ้นอีก ปุ่มยังเปลี่ยนสีตอนกดเหมือนเดิม"
+    ],
     "en": [
       "No more blue flash when you tap",
       "Tapping buttons or links on Android no longer flashes a blue box. Buttons still change colour when pressed."
@@ -2010,7 +2304,10 @@
     "id": "native-display-labels",
     "day": null,
     "kind": "fixed",
-    "th": ["อ่านตัวเลือกบน Mac ได้ชัดเจน", "ไอคอนไม่ทับข้อความในเมนูภาษา ธีม และมุมมองบ้านที่ใช้ตัวเลือกของระบบ"],
+    "th": [
+      "อ่านตัวเลือกบน Mac ได้ชัดเจน",
+      "ไอคอนไม่ทับข้อความในเมนูภาษา ธีม และมุมมองบ้านที่ใช้ตัวเลือกของระบบ"
+    ],
     "en": [
       "Keep Mac menu labels readable",
       "Decorative icons no longer cover the labels in native language, theme and house view menus."
@@ -2021,7 +2318,10 @@
     "day": null,
     "kind": "fixed",
     "top": true,
-    "th": ["คีย์บอร์ดไม่บังช่องชื่อเล่นบน iPhone", "เมื่อคีย์บอร์ดเปิดแล้วพื้นที่หน้าจอเล็กลง ช่องที่กำลังพิมพ์จะเลื่อนกลับมาให้เห็นหากถูกบัง"],
+    "th": [
+      "คีย์บอร์ดไม่บังช่องชื่อเล่นบน iPhone",
+      "เมื่อคีย์บอร์ดเปิดแล้วพื้นที่หน้าจอเล็กลง ช่องที่กำลังพิมพ์จะเลื่อนกลับมาให้เห็นหากถูกบัง"
+    ],
     "en": [
       "Keep the nickname field visible on iPhone",
       "When the keyboard shrinks the screen, the focused field scrolls into view if it would be covered."
@@ -2058,7 +2358,10 @@
     "id": "lobby-install-location",
     "day": null,
     "kind": "improved",
-    "th": ["ย้ายปุ่มติดตั้งออกจากแถบเมนู", "หลังเข้าสู่ระบบ ดูปุ่ม “ติดตั้งเป็นแอป” ได้ใต้ตัวเลือกดาวน์โหลดในหน้าแรก"],
+    "th": [
+      "ย้ายปุ่มติดตั้งออกจากแถบเมนู",
+      "หลังเข้าสู่ระบบ ดูปุ่ม “ติดตั้งเป็นแอป” ได้ใต้ตัวเลือกดาวน์โหลดในหน้าแรก"
+    ],
     "en": [
       "Find the install button below the downloads",
       "After signing in, look for “Install app” below the download options on the home page. The button has moved out of the navigation bar."
@@ -2266,7 +2569,10 @@
     "id": "map-hud-room",
     "day": null,
     "kind": "fixed",
-    "th": ["เลื่อนแผนที่ให้พ้นปุ่มบนจอได้", "ซูมเข้าแล้วแถวบนของบ้านไม่ติดอยู่ใต้ปุ่มด้านบนอีก เลื่อนเลยขอบแผนที่ได้เท่าที่ปุ่มและแถบล่างบังอยู่"],
+    "th": [
+      "เลื่อนแผนที่ให้พ้นปุ่มบนจอได้",
+      "ซูมเข้าแล้วแถวบนของบ้านไม่ติดอยู่ใต้ปุ่มด้านบนอีก เลื่อนเลยขอบแผนที่ได้เท่าที่ปุ่มและแถบล่างบังอยู่"
+    ],
     "en": [
       "The map can be moved out from under the buttons",
       "Zoomed in, the top rows of the house are no longer stuck under the top buttons: the map now moves past its edge by as much as the buttons and the bottom bar cover"
@@ -2646,7 +2952,10 @@
     "day": null,
     "kind": "fixed",
     "top": true,
-    "th": ["จอที่แชร์ไม่บังปุ่มไมค์แล้ว", "ขยายจอที่เพื่อนแชร์ในหน้าต่างเตี้ย ภาพจะย่อให้พอดีอยู่เหนือแถบปุ่มด้านล่าง"],
+    "th": [
+      "จอที่แชร์ไม่บังปุ่มไมค์แล้ว",
+      "ขยายจอที่เพื่อนแชร์ในหน้าต่างเตี้ย ภาพจะย่อให้พอดีอยู่เหนือแถบปุ่มด้านล่าง"
+    ],
     "en": [
       "A shared screen no longer covers the mic button",
       "Enlarging a shared screen in a short window now fits the picture above the bottom bar."
@@ -3040,7 +3349,10 @@
     "id": "viewer-first-key",
     "day": null,
     "kind": "fixed",
-    "th": ["กดลูกศรเปลี่ยนรูปได้ทันที", "เมื่อเปิดรูปจากแชท ปุ่มลูกศรและ Esc ทำงานตั้งแต่หน้าต่างดูรูปเปิดขึ้น จึงไม่ต้องกดซ้ำ"],
+    "th": [
+      "กดลูกศรเปลี่ยนรูปได้ทันที",
+      "เมื่อเปิดรูปจากแชท ปุ่มลูกศรและ Esc ทำงานตั้งแต่หน้าต่างดูรูปเปิดขึ้น จึงไม่ต้องกดซ้ำ"
+    ],
     "en": [
       "Navigate chat pictures immediately",
       "The picture viewer now responds to the arrow keys and Escape as soon as it opens."
@@ -3104,7 +3416,10 @@
     "day": null,
     "kind": "fixed",
     "top": true,
-    "th": ["อ่านแชทย้อนหลังได้ต่อเนื่อง", "เมื่อเลื่อนขึ้นเพื่ออ่านข้อความเก่า แชทจะรักษาตำแหน่งที่กำลังอ่านไว้แม้หน้าต่างเปลี่ยนขนาดระหว่างโหลด"],
+    "th": [
+      "อ่านแชทย้อนหลังได้ต่อเนื่อง",
+      "เมื่อเลื่อนขึ้นเพื่ออ่านข้อความเก่า แชทจะรักษาตำแหน่งที่กำลังอ่านไว้แม้หน้าต่างเปลี่ยนขนาดระหว่างโหลด"
+    ],
     "en": [
       "Keep your place in chat history",
       "When you scroll up to read older messages, the chat keeps your place even if the window changes size while the messages load."
@@ -3325,7 +3640,10 @@
     "day": null,
     "kind": "fixed",
     "top": true,
-    "th": ["หน้าต่างลอยขึ้นได้แม้เปิดเพลงอยู่", "เปิดไมค์หรือกล้องไว้แล้วสลับไปแท็บอื่น หน้าต่างลอยจะขึ้นมาให้เหมือนเดิม แม้กำลังฟังเพลงในบ้านอยู่"],
+    "th": [
+      "หน้าต่างลอยขึ้นได้แม้เปิดเพลงอยู่",
+      "เปิดไมค์หรือกล้องไว้แล้วสลับไปแท็บอื่น หน้าต่างลอยจะขึ้นมาให้เหมือนเดิม แม้กำลังฟังเพลงในบ้านอยู่"
+    ],
     "en": [
       "The mini window opens while music plays",
       "With your mic or camera on, switching to another tab opens the mini window again, even while the house music is playing."
@@ -3388,7 +3706,10 @@
     "id": "spy-accuse-again",
     "day": null,
     "kind": "fixed",
-    "th": ["สายลับ: กล่าวหาคนเดิมซ้ำได้", "ในเกมสายลับ คนที่เคยถูกกล่าวหาแล้วไม่ผ่านเสียงข้างมาก ถูกกล่าวหาอีกครั้งในรอบเดียวกันได้"],
+    "th": [
+      "สายลับ: กล่าวหาคนเดิมซ้ำได้",
+      "ในเกมสายลับ คนที่เคยถูกกล่าวหาแล้วไม่ผ่านเสียงข้างมาก ถูกกล่าวหาอีกครั้งในรอบเดียวกันได้"
+    ],
     "en": [
       "Spy: accuse the same person again",
       "In Spy, a player whose accusation did not get a majority can be accused again in the same round."
@@ -3412,7 +3733,10 @@
     "id": "fix-walk-under-tables",
     "day": null,
     "kind": "fixed",
-    "th": ["โต๊ะกันทางเดินทั้งตัวแล้ว", "ตัวละครเดินทะลุหรือลอดใต้โต๊ะและโต๊ะทำงานไม่ได้อีก ต้องเดินอ้อมเหมือนเฟอร์นิเจอร์ชิ้นอื่น"],
+    "th": [
+      "โต๊ะกันทางเดินทั้งตัวแล้ว",
+      "ตัวละครเดินทะลุหรือลอดใต้โต๊ะและโต๊ะทำงานไม่ได้อีก ต้องเดินอ้อมเหมือนเฟอร์นิเจอร์ชิ้นอื่น"
+    ],
     "en": [
       "Tables now block the whole table top",
       "You can no longer walk through or under a table or desk: go around it like any other furniture."
@@ -3422,7 +3746,10 @@
     "id": "fix-night-rooms-light",
     "day": null,
     "kind": "fixed",
-    "th": ["กลางคืนทุกห้องสว่างเท่ากับใต้ถุน", "ห้องที่สร้างเองและทางเดินไม่มืดกว่าชั้นใต้ถุนตอนกลางคืนอีกแล้ว มีแค่ลานนอกบ้านที่ยังมืด"],
+    "th": [
+      "กลางคืนทุกห้องสว่างเท่ากับใต้ถุน",
+      "ห้องที่สร้างเองและทางเดินไม่มืดกว่าชั้นใต้ถุนตอนกลางคืนอีกแล้ว มีแค่ลานนอกบ้านที่ยังมืด"
+    ],
     "en": [
       "Every room is as bright as the space under the house at night",
       "Rooms you build and their corridors are no longer darker than the space under the house after dark. Only the yard outside stays dark."
@@ -3445,7 +3772,10 @@
     "id": "pip-mic-white",
     "day": null,
     "kind": "fixed",
-    "th": ["ปุ่มไมค์ในหน้าต่างลอยอ่านง่ายขึ้น", "เมื่อเปิดไมค์ ไอคอน คำว่า “ปิดไมค์” และเวลาบนปุ่มสีเขียวในหน้าต่างลอยเป็นสีขาว"],
+    "th": [
+      "ปุ่มไมค์ในหน้าต่างลอยอ่านง่ายขึ้น",
+      "เมื่อเปิดไมค์ ไอคอน คำว่า “ปิดไมค์” และเวลาบนปุ่มสีเขียวในหน้าต่างลอยเป็นสีขาว"
+    ],
     "en": [
       "The mic button in the pop-out window is easier to read",
       "While the mic is on, the icon, the word “ปิดไมค์” and the time on the green button in the pop-out window are white."
@@ -3891,7 +4221,10 @@
     "id": "meeting-mute-after-calls",
     "day": "2026-12-18",
     "kind": "fixed",
-    "th": ["วางสายแล้วไมค์กลับสู่สถานะเดิม", "ถ้าปิดไมค์ในห้องประชุมไว้ก่อนรับสาย เมื่อวางสายแล้วไมค์ในห้องจะยังปิดอยู่"],
+    "th": [
+      "วางสายแล้วไมค์กลับสู่สถานะเดิม",
+      "ถ้าปิดไมค์ในห้องประชุมไว้ก่อนรับสาย เมื่อวางสายแล้วไมค์ในห้องจะยังปิดอยู่"
+    ],
     "en": [
       "Your meeting stays muted after a call",
       "If you mute your microphone in a meeting before taking a call, it stays muted when you hang up."
@@ -3928,7 +4261,10 @@
     "id": "house-tour",
     "day": "2026-12-18",
     "kind": "new",
-    "th": ["พาชมบ้านก่อนเข้าเล่น", "หน้าแรกพาไปรู้จักบ้านพิกเซลและกิจกรรมที่ทำกับเพื่อนได้ ลองดูตัวอย่างการเปลี่ยนคำพูดเป็นงานก่อนเข้าห้องประชุม"],
+    "th": [
+      "พาชมบ้านก่อนเข้าเล่น",
+      "หน้าแรกพาไปรู้จักบ้านพิกเซลและกิจกรรมที่ทำกับเพื่อนได้ ลองดูตัวอย่างการเปลี่ยนคำพูดเป็นงานก่อนเข้าห้องประชุม"
+    ],
     "en": [
       "Take a look around before joining",
       "The home page introduces the pixel house and things you can do together. See how a spoken update becomes an editable task before you join a meeting."
@@ -3992,7 +4328,10 @@
     "id": "desk-notes",
     "day": "2026-12-18",
     "kind": "new",
-    "th": ["ฝากโน้ตไว้บนโต๊ะของเพื่อน", "เลือกโต๊ะที่มีเจ้าของแล้วเขียนโน้ตให้ทุกคนในบ้านเห็น หรือจดเตือนตัวเองแบบส่วนตัวที่มีแค่คุณอ่านได้"],
+    "th": [
+      "ฝากโน้ตไว้บนโต๊ะของเพื่อน",
+      "เลือกโต๊ะที่มีเจ้าของแล้วเขียนโน้ตให้ทุกคนในบ้านเห็น หรือจดเตือนตัวเองแบบส่วนตัวที่มีแค่คุณอ่านได้"
+    ],
     "en": [
       "Leave a note on a friend’s desk",
       "Choose a claimed desk and leave a note everyone in the house can read, or write a private reminder only you can see."
@@ -4015,7 +4354,10 @@
     "id": "house-floors",
     "day": "2026-12-17",
     "kind": "new",
-    "th": ["ขึ้นลิฟต์ไปสำรวจมุมใหม่ในบ้าน", "แวะขึ้นชั้นสอง ไปนั่งเล่นบนดาดฟ้า หรือเดินดูสวนหลังบ้าน เลือกมุมที่ชอบแล้วชวนเพื่อนมาเจอกัน"],
+    "th": [
+      "ขึ้นลิฟต์ไปสำรวจมุมใหม่ในบ้าน",
+      "แวะขึ้นชั้นสอง ไปนั่งเล่นบนดาดฟ้า หรือเดินดูสวนหลังบ้าน เลือกมุมที่ชอบแล้วชวนเพื่อนมาเจอกัน"
+    ],
     "en": [
       "Explore new corners of the house",
       "Take the lift upstairs, visit the rooftop or head to the back garden. Pick a favourite spot and invite friends to meet you there."
@@ -4025,7 +4367,10 @@
     "id": "desk-nameplates",
     "day": "2026-12-17",
     "kind": "improved",
-    "th": ["รู้ว่าโต๊ะไหนเป็นของใคร", "โต๊ะที่มีเจ้าของแล้วมีป้ายชื่อไม้ติดที่ขอบโต๊ะ มองหาที่นั่งของเพื่อนได้จากแผนที่"],
+    "th": [
+      "รู้ว่าโต๊ะไหนเป็นของใคร",
+      "โต๊ะที่มีเจ้าของแล้วมีป้ายชื่อไม้ติดที่ขอบโต๊ะ มองหาที่นั่งของเพื่อนได้จากแผนที่"
+    ],
     "en": [
       "Find your friends’ desks by name",
       "A wooden nameplate on the edge of each claimed desk helps you find where your friends sit on the map."
@@ -4035,7 +4380,10 @@
     "id": "office-view",
     "day": "2026-12-17",
     "kind": "new",
-    "th": ["ลองเดินชมออฟฟิศแบบสามมิติ", "สลับมุมมองเป็นออฟฟิศสามมิติแล้วคลิกพื้นเพื่อเดินไปหาเพื่อน หรือใช้ปุ่ม W A S D เพื่อควบคุมทิศทาง"],
+    "th": [
+      "ลองเดินชมออฟฟิศแบบสามมิติ",
+      "สลับมุมมองเป็นออฟฟิศสามมิติแล้วคลิกพื้นเพื่อเดินไปหาเพื่อน หรือใช้ปุ่ม W A S D เพื่อควบคุมทิศทาง"
+    ],
     "en": [
       "Walk through the office in 3D",
       "Switch to the 3D office view and click the floor to walk over to a friend. You can also move with the W, A, S and D keys."
@@ -4045,7 +4393,10 @@
     "id": "spy-last-guess",
     "day": "2026-12-17",
     "kind": "improved",
-    "th": ["สายลับยังมีโอกาสพลิกเกม", "ถ้าเพื่อนโหวตจับสายลับได้ สายลับยังมีโอกาสทายสถานที่ก่อนเฉลย ทายถูกก็ชนะได้แม้ถูกจับแล้ว"],
+    "th": [
+      "สายลับยังมีโอกาสพลิกเกม",
+      "ถ้าเพื่อนโหวตจับสายลับได้ สายลับยังมีโอกาสทายสถานที่ก่อนเฉลย ทายถูกก็ชนะได้แม้ถูกจับแล้ว"
+    ],
     "en": [
       "One last guess for the spy",
       "If the group catches the spy in a vote, the spy gets a chance to guess the location before it’s revealed. A correct guess still wins the round."
@@ -4068,7 +4419,10 @@
     "id": "playing-status",
     "day": "2026-12-17",
     "kind": "fixed",
-    "th": ["ปิดโต๊ะแล้วป้ายกำลังเล่นหายทันที", "เมื่อปิดหน้าต่างเกม ป้ายกำลังเล่นจะหายไปแม้ตัวละครยังนั่งอยู่ที่โต๊ะ เพื่อนจึงเห็นสถานะล่าสุดของคุณ"],
+    "th": [
+      "ปิดโต๊ะแล้วป้ายกำลังเล่นหายทันที",
+      "เมื่อปิดหน้าต่างเกม ป้ายกำลังเล่นจะหายไปแม้ตัวละครยังนั่งอยู่ที่โต๊ะ เพื่อนจึงเห็นสถานะล่าสุดของคุณ"
+    ],
     "en": [
       "Your playing status clears when you close a game",
       "Close the game window and the playing label disappears, even if your avatar is still seated at the table."

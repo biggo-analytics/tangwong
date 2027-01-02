@@ -87,6 +87,10 @@ export function calMail(kind: CalNoticeKind, f: CalFacts, actor: string): CalMai
   };
 }
 
+/** What is due on a day, whoever keeps it. It takes nobody's time. */
+const DUE: ReadonlySet<CalEntry['k']> = new Set(['card', 'check', 'trello', 'job']);
+export const isDue = (e: CalEntry): boolean => DUE.has(e.k);
+
 /** Most lines in the morning. The rest is a number. */
 const LINES = 8;
 
@@ -99,10 +103,10 @@ export function morning(
   today: string,
   away: readonly string[] = [],
 ): { text: string; mail: CalMail } | null {
-  const timed = rows.filter((e) => e.t1 !== undefined && e.k !== 'card' && e.k !== 'check' && e.day === today);
-  const tasks = rows.filter((e) => (e.k === 'card' || e.k === 'check') && !e.done);
+  const timed = rows.filter((e) => e.t1 !== undefined && !isDue(e) && e.day === today);
+  const tasks = rows.filter((e) => isDue(e) && !e.done);
   // what began by the clock yesterday is over by now
-  const whole = rows.filter((e) => e.t1 === undefined && e.k !== 'card' && e.k !== 'check');
+  const whole = rows.filter((e) => e.t1 === undefined && !isDue(e));
   const count = timed.length + tasks.length + whole.length;
   const names = [...new Set(away)];
   if (!count && !names.length) return null;

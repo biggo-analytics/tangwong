@@ -20,7 +20,9 @@ test('a weekly LINE event opens the selected occurrence, promotes a waiting frie
   const second = events.nth(1);
   const href = await second.getByRole('link', { name: 'แชร์นัดลง LINE' }).getAttribute('href');
   const share = new URL(href!);
-  expect(share.origin).toBe('https://line.me');
+  expect(share.origin + share.pathname).toBe('https://social-plugins.line.me/lineit/share');
+  expect(share.searchParams.get('url')).toBe('');
+  expect(share.search).not.toContain('+');
   const text = share.searchParams.get('text')!;
   expect(text).not.toContain('invite=');
   const destination = text.split(' ').at(-1)!;

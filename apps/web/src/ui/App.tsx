@@ -88,7 +88,7 @@ export function App() {
         )}
       </main>
     );
-  else if (!me.value) page = <Landing invited={r.name === 'house'} />;
+  else if (!me.value) page = <Landing key={location.pathname + location.search} invited={r.name === 'house'} />;
   else if (r.name === 'connect') page = <ConnectPage key={me.value.uid} />;
   else if (r.name === 'house') {
     const code = new URLSearchParams(location.search).get('visit');

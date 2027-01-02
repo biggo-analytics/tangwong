@@ -6,6 +6,23 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 The repository was re-created on 2026-12-10 with rewritten history; pull request and issue numbers from before that date refer to a private archive and are left out here. For the reasoning behind larger changes, see the [architecture decision records](docs/adr/README.md). The day-by-day working notes are in [`DEVLOG.md`](DEVLOG.md) (Thai).
 
+## 2027-01-02
+
+### Added
+
+- The calendar has the work of the team rooms too ([ADR 0058](docs/adr/0058-calendar-leave-teams.en.md)): the cards of a room's Trello board on the day they are due, its appointments and content plan, its tasks with a day, and its leave. Only people who may open the room see them. The boards are read again when somebody opens the calendar or comes back to it.
+- Leave can be asked for from a day or a stretch of time in the calendar with **ขอลา**. A request that waits is in the calendar of whoever asked and of whoever has to answer it, and opens from there.
+- The form of an appointment says when the day is a holiday, and who of the people in it is on leave then. The details of an appointment say the same.
+- Annual leave can be taken by the hour, for example from 10:00 to 12:00. A working day has 8 hours, and lunch from 12:00 to 13:00 does not count. Houses that exist have this switched on once; people with **จัดการฟอร์ม** can switch it off.
+- The house says when it is a holiday and who is on leave today, and until when: over the list of rooms, at the meeting rooms on the map, and beside the person's name, desk and private room. The signs go away when the leave is over. The calendar of a task board shows the holidays and the leave of its members.
+
+### Changed
+
+- Approved leave of a team room is seen by the people of that room in the calendar of the house, where the house shows leave. Only the person and the room's admins saw it before.
+- The search for a time when everybody is free counts the appointments and the leave of team rooms.
+- Of a Trello board that a room connected, the cards that are still due come first when there are more than 100.
+- The rules of a team room work on a Trello board that the room connected by itself: they look when somebody opens the calendar.
+
 ## 2027-01-01
 
 ### Added

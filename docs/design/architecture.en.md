@@ -132,7 +132,7 @@ Files without a folder are in `apps/worker/src`.
 - **House**. Rust computes movement limits, geometry, recipients and binary frame conversions. TypeScript classifies zones, selects the client’s protocol capabilities and queues the resulting frames.
 - **Tables**. [The game adapters](../../apps/worker/src/games-rust.ts) use Rust for bot decisions across the eight games, moves in Thai checkers, Makruk and chess, melds, knocks, scores and timeouts in Dummy, hands and payouts in Pok Deng, and the rounds of stumps. TypeScript retains the reducers, the random source, saved state and each player’s view.
 - **Meetings and teams**. Rust checks SFU routing and track limits, speech timing and quotas, Bangkok calendar periods, shared availability, task durations and automation conditions. TypeScript verifies room membership, owns sessions and delivers notifications.
-- **Leave and calendar**. Rust counts working days, decides each move of a leave request, works out the days of what repeats, finds free times and writes the iCalendar text. TypeScript decides who may see and change what, stores it and tells people.
+- **Leave and calendar**. Rust counts working days, decides each move of a leave request, works out who is away on which day and when, puts the moments of team rooms and Trello cards on days, works out the days of what repeats, finds free times and writes the iCalendar text. TypeScript decides who may see and change what, stores it and tells people.
 - **Storage and monitoring**. Rust computes quotas, ledger totals, time buckets and alert conditions. TypeScript keeps the transactions, idempotency checks and queries.
 
 The adapter copies results out of the 64 KiB scratch buffer before another call or an `await`. This internal buffer leaves the [v1 protocol](../../packages/protocol/README.md) and saved records unchanged. See [ADR 0034](../adr/0034-rust-wasm.en.md) and [verification in CI](../testing.en.md).
@@ -477,7 +477,7 @@ stateDiagram-v2
 3. The alarm of the house reminds whoever a request waits for on working mornings, and asks the owner too when the house wants that.
 4. A document is uploaded first and named by the request afterwards. For every download the Worker asks the house whether this person may read the reason.
 
-### The calendar ([ADR 0057](../adr/0057-house-calendar.en.md))
+### The calendar ([ADR 0057](../adr/0057-house-calendar.en.md), [ADR 0058](../adr/0058-calendar-leave-teams.en.md))
 
 The calendar keeps appointments and important dates in tables that start with `cal_`. Everything else it shows is read where it lives, each time somebody looks.
 
@@ -488,24 +488,28 @@ flowchart LR
     MEET["standups, booked rooms"]
     PLAN["plans to meet"]
     TASK["tk_* · cards, projects, sprints"]
-    LV["lv_* · approved leave, holidays"]
+    LV["lv_* · leave, holidays"]
+    TEAM["team_* · appointments, tasks, leave and Trello cards of team rooms"]
     CAL["HouseCalendar"]
     OWN --> CAL
     MEET --> CAL
     PLAN --> CAL
     TASK -->|"boards this person may open"| CAL
     LV -->|"name and days"| CAL
+    TEAM -->|"rooms this person may open"| CAL
   end
-  CAL -->|"cal"| PAGE["A member's page"]
+  CAL -->|"cal, cal.off"| PAGE["A member's page"]
   CAL -->|"bell, push, mail"| GUEST["Guests"]
   CAL -->|".ics at a secret address"| OTHER["Google, Apple, Outlook"]
 ```
 
-1. The page sends `cal` with the action `view` and two days, and gets one answer with what this person may see between them. Making, changing, answering and searching for a time are other actions of the same message.
+1. The page sends `cal` with the action `view` and two days, and gets one answer with what this person may see between them. In `also` it names the newer kinds of entries that it can show, and an older page that does not gets only the first ones. Making, changing, answering and searching for a time are other actions of the same message.
 2. `SpaceDO` works out the days of what repeats, free times and taken rooms in Rust (`calendar.rs`). The page has part of the same code as the module `agenda`, for the preview in the form and for entries that overlap.
 3. After a change every page that has looked gets `cal.moved` once, and asks again when it still shows the calendar. The bell of a person comes in `cal.notices`.
-4. Reminders and the list of the day at 07:30 run on the alarm of the house.
-5. Another calendar program cannot sign in, so it reads `/api/cal/:id/:file` with a secret in the name of the file. The Worker limits the requests, and `SpaceDO` looks for the person that the secret belongs to. The address starts with `FEED_ORIGIN`.
+4. Every open page is told the holidays and who is away, today and for the seven days after it, in `cal.off`: on connecting, and when that changes. `calendar-off.ts` makes the message for each person, Rust (`leave/away.rs`) works out the times, and the page only compares them with the clock.
+5. Opening the calendar, or coming back to it, reads the Trello boards of the rooms that this person may open again when that was more than 15 seconds ago. The answer does not wait for them: `cal.moved` follows when something has changed.
+6. Reminders and the list of the day at 07:30 run on the alarm of the house.
+7. Another calendar program cannot sign in, so it reads `/api/cal/:id/:file` with a secret in the name of the file. The Worker limits the requests, and `SpaceDO` looks for the person that the secret belongs to. The address starts with `FEED_ORIGIN`.
 
 ### Team rooms and GitHub cards ([ADR 0037](../adr/0037-team-connections.en.md), [ADR 0040](../adr/0040-github-chat-rooms.en.md))
 

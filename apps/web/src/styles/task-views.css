@@ -4,6 +4,9 @@
   --tkv-1: #4a4fe0;
   --tkv-late: #e5484d;
   --tkv-red: var(--hud-off-ink);
+  /* holidays and leave, in the colours they have in the calendar of the house */
+  --hol: #d0353b;
+  --away: #8a6d00;
   position: relative;
   flex: 1 1 0;
   min-height: 380px;
@@ -15,6 +18,8 @@
 :root[data-mode="night"] .tkv {
   --tkv-1: #6f74f2;
   --tkv-late: #e5595e;
+  --hol: #ff7a7d;
+  --away: #d3b548;
 }
 /* what stands over a view keeps its height, and the board grows with a view that is longer than the window */
 .tk:has(> .tkv) > :not(.tkv) {
@@ -187,6 +192,12 @@
 .tkv-day.end {
   background: color-mix(in srgb, var(--card-2) 55%, transparent);
 }
+.tkv-day.hol {
+  background: color-mix(in srgb, var(--hol) 9%, transparent);
+}
+.tkv-day.hol:not(.today, .out) .tkv-num {
+  color: var(--hol);
+}
 .tkv-dayh {
   flex: 1;
   min-width: 0;
@@ -202,6 +213,41 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.tkv-dayh small.hol {
+  color: var(--hol);
+}
+.tkv-dayh small + small {
+  margin-left: 0;
+}
+/* who of the board is on leave: a number on the day, by name in the list of it */
+.tkv-away {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--away);
+  font: 600 11.5px / 20px var(--f-body);
+}
+.tkv-dayh small ~ .tkv-away {
+  margin-left: 0;
+}
+.tkv-away .pxi {
+  width: 13px;
+  height: 13px;
+}
+.tkv-off {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 2px 4px;
+  color: var(--away);
+  font-size: 12.5px;
+}
+.tkv-off b {
+  color: var(--hol);
 }
 .tkv-num {
   flex: none;
@@ -237,7 +283,7 @@
     font: 600 16px / 20px var(--f-body);
     color: var(--accent);
   }
-  .tkv-weeks.edit .tkv-day:hover small {
+  .tkv-weeks.edit .tkv-day:hover :is(small:not(.hol), .tkv-away) {
     display: none;
   }
 }

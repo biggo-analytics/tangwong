@@ -203,9 +203,6 @@ const FRUIT=[
 ];
 const SPR=[];
 function sprite(g,k,x,y){const S=k===3?15:12,key=k+'|'+S;if(!SPR[key])SPR[key]=FRUIT[k](S);g.drawImage(SPR[key],x-(k===3?2:0),y-(k===3?4:0))}
-// slots of a growing pile on a stump top: back row first, so the front rows overlap them a little (offsets from the top's middle)
-const SLOTS=[[0,0],[-6,1],[6,1],[-3,-3],[3,-3],[-9,-2],[9,-2],[0,3],[-5,4],[5,4]];
-const ORDER=[0,1,2,3,4,5,6,7,8,9];
 function pile(g,top,mixIn,seed){
   const r=(s=>()=>((s=(s*1664525+1013904223)>>>0)/4294967296))(seed);
   const mix=typeof mixIn==='number'?[0,1,2,3].map(k=>Math.floor(mixIn/4)+(k<mixIn%4?1:0)):mixIn;
@@ -246,7 +243,6 @@ function burrow(g,cx,base,n,seed,mine){
   out.slice().sort((a,b)=>a[1]-b[1]).forEach(([dx,dy],i)=>{R(g,cx+dx-3,gy+dy,7,2,'rgba(25,45,20,.28)');small(ty(i+5),cx+dx,gy+dy+1,false)});
   if(mine&&n>0)badge(g,cx+(st===4?16:13),base-2,n);   // only my own burrow shows its exact count
 }
-const icon=(g,k,x,y,w)=>{const S=k===3?15:12,key=k+'|'+S;if(!SPR[key])SPR[key]=FRUIT[k](S);g.drawImage(SPR[key],x,y,w,w)};
 
 /** The ground: a grass field of W x H art pixels. */
 export const drawGround=grass;
@@ -258,7 +254,6 @@ export const drawPile=pile;
 export const drawBurrow=burrow;
 /** The 14x14-ish canvas of one kind of fruit (0 apple, 1 acorn, 2 plum, 3 golden cone). */
 export const fruitCanvas=k=>{const S=k===3?15:12,key=k+'|'+S;if(!SPR[key])SPR[key]=FRUIT[k](S);return SPR[key]};
-export const burrowStage=stageOf;
 
 /** The picture of the game in the games popup: a small forest, grass, two stumps with fruit piles and a burrow, scaled crisp to w x h. */
 export const drawForestCard=(g,w,h)=>{

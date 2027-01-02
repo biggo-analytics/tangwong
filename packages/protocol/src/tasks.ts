@@ -865,15 +865,5 @@ export type TaskServerMsg =
     }
   | { v: 1; t: 'tk.notices'; items: TkNotice[]; unread: number; fresh?: TkNotice[]; off: TkNoticeKind[] };
 
-/** The error codes the task handlers send (`{ t: 'error', code }`). */
+/** Maximum number of open checklist items returned in tk.myitems. */
 export const TK_MYITEMS_MAX = 200;
-
-export const TK_ERRORS = [
-  'tk_not_found',
-  'tk_not_allowed',
-  'tk_limit',
-  'tk_bad_target',
-  'tk_not_member',
-  'tk_bad_field',
-  'tk_closed',
-] as const;

@@ -5,15 +5,14 @@
 import type { TeamConnect, TeamConnector, TeamView } from '@tangwong/protocol/team';
 import * as v from 'valibot';
 import { b64url, fromB64url } from './auth';
-import { fakeTeamProvider } from './team-connect-fake';
+import { FAKE_INSTALL, fakeTeamProvider } from './team-connect-fake';
 import { AccessLost, appJwt, installationToken } from './team-github';
 import { configured, type TeamRoute } from './team-integrations';
 import { record, type TeamHost, teamAccess } from './team-service';
 import { DROPPED, type DropReason } from './team-store';
-import { providerJson } from './upstream';
+import { providerJson, type Send } from './upstream';
 
 const PENDING_MS = 10 * 60_000;
-type Send = typeof providerJson;
 const sender = (env: Env): Send => (env.E2E_FAKE_TEAM ? fakeTeamProvider : providerJson);
 
 export function connectable(env: Env): TeamConnector[] {
@@ -81,7 +80,7 @@ export async function teamConfiguration(env: Env, sql: SqlStorage, house: string
     else {
       try {
         const token = await open(env, context(house, row.zone), row.token!);
-        own = { trello: { board: row.target, key: env.TEAM_TRELLO_KEY!, token } };
+        own = { trello: { board: row.target, key: env.TEAM_TRELLO_KEY!, token }, send: sender(env) };
       } catch {
         continue; // the key was rotated: the admin connects again
       }
@@ -186,6 +185,12 @@ const repositories = v.object({
   ),
 });
 const app = v.object({ client_id: v.string(), slug: v.pipe(v.string(), v.regex(/^[a-z0-9-]+$/)) });
+
+/** The page where the App is installed or given more repositories. The e2e server has no App and names a fixed page. */
+export async function githubInstallUrl(env: Env) {
+  if (env.E2E_FAKE_TEAM) return FAKE_INSTALL;
+  return `https://github.com/apps/${(await githubApp(env)).slug}/installations/new`;
+}
 
 export async function githubApp(env: Env) {
   const jwt = await appJwt(env.TEAM_GITHUB_APP_ID!, env.TEAM_GITHUB_PRIVATE_KEY!);

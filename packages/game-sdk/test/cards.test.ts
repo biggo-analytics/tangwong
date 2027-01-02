@@ -37,20 +37,15 @@ describe('cards', () => {
     );
   });
 
-  it('cut moves the top n cards to the bottom; 0 is a knock', async () => {
-    await fc.assert(
-      fc.property(fc.integer({ min: 0, max: 51 }), (n) => {
-        const deck = freshDeck().map(code);
-        const cut = cutDeck(deck, n);
-        if (n === 0) expect(cut).toEqual(deck);
-        else {
-          expect(cut[0]).toBe(deck[n]);
-          expect(cut.slice(52 - n)).toEqual(deck.slice(0, n));
-        }
-      }),
-    );
-    expect(() => cutDeck(freshDeck(), 52)).toThrow(RangeError);
-    expect(() => cutDeck(freshDeck(), -1)).toThrow(RangeError);
+  it('rotates the full deck at every legal cut and leaves the input untouched', () => {
+    const deck = Object.freeze(freshDeck().map(code));
+    for (let n = 0; n < deck.length; n++) {
+      const expected = deck.map((_, i) => deck[(i + n) % deck.length]);
+      expect(cutDeck(deck, n), `cut ${n}`).toEqual(expected);
+    }
+    for (const n of [-1, deck.length, 0.5, Number.NaN]) expect(() => cutDeck(deck, n)).toThrow(RangeError);
+    expect(cutDeck([], 0)).toEqual([]);
+    expect(() => cutDeck([], 1)).toThrow(RangeError);
   });
 
   it('verifyDeal accepts an honest deal and catches tampering', () => {

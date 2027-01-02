@@ -90,6 +90,7 @@ export function OfficeView(props: OfficeProps) {
     let lastMap = '';
     let lastState = '';
     let lastLights: World['projectLights'];
+    let lastOff = house.off.peek();
     let lastPaint = 0;
     let built = false;
     /** The people, doors and marks of the last picture: while they stay, turning the camera builds nothing. */
@@ -108,7 +109,15 @@ export function OfficeView(props: OfficeProps) {
     let drag: { id: number; x: number; y: number; moved: boolean; pan: boolean } | null = null;
     let marker: { x: number; y: number; until: number } | null = null;
     /** `area`: the sign of a gate, which leads to that area of the house (0 = the house itself). */
-    const roomPins: { x: number; y: number; id: string; name: string; area?: number }[] = [];
+    const roomPins: {
+      x: number;
+      y: number;
+      id: string;
+      name: string;
+      area?: number;
+      owner?: string;
+      meet?: boolean;
+    }[] = [];
     const crowd: { figure: Figure; look: Look; uid: string; mine: boolean; talking: boolean }[] = [];
     const drawn = new Set<string>();
     const hits: { x: number; y: number; k: number; sid: number }[] = [];
@@ -231,8 +240,10 @@ export function OfficeView(props: OfficeProps) {
       // the first frames are timed, so they are drawn even when nothing moves
       const timed = rate.timing;
       const lights = area ? undefined : world.projectLights;
-      if (!rebuild && state === lastState && !timed && lights === lastLights) return;
+      const off = house.off.peek();
+      if (!rebuild && state === lastState && !timed && lights === lastLights && off === lastOff) return;
       lastLights = lights;
+      lastOff = off;
       lastState = state;
       lastPaint = now;
       const width = Math.round(w * ratio),
@@ -261,11 +272,13 @@ export function OfficeView(props: OfficeProps) {
             y: (r.y + 2) * TILE,
             id: roomZone(r.id),
             name: r.priv && r.owner ? plateText(r) : r.name || `ห้อง ${r.id}`,
+            ...(r.priv && r.owner && { owner: r.owner }),
+            ...(r.meet && { meet: true }),
           });
         }
         for (const z of A.ZONES)
           if (z.id === 'whisper' || z.id === 'meet')
-            roomPins.push({ id: z.id, x: z.r[0] + z.r[2] / 2, y: z.r[1], name: z.name });
+            roomPins.push({ id: z.id, x: z.r[0] + z.r[2] / 2, y: z.r[1], name: z.name, meet: z.id === 'meet' });
         for (const g of gates)
           roomPins.push({
             ...g,
@@ -301,7 +314,7 @@ export function OfficeView(props: OfficeProps) {
         if (sid && hit) hits.push({ ...hit, sid });
         if (frame!.avatarVisible(figure.x, figure.y))
           crowd.push({ figure, look: user.look, uid: user.uid, mine: !sid, talking });
-        const line = actor.say && actor.say.until > now ? actor.say.text : user.name;
+        const line = actor.say && actor.say.until > now ? actor.say.text : house.named(user.name, user.uid);
         show(
           sid ? String(sid) : 'self',
           line,
@@ -319,7 +332,9 @@ export function OfficeView(props: OfficeProps) {
           pin.id === 'whisper'
             ? people.some((p) => p.zone === 'whisper' && p.lock)
             : house.viewOf(pin.id)?.locked || layout.rooms.some((r) => roomZone(r.id) === pin.id && r.locked);
-        show(`r${pin.id}`, `${locked ? '🔒 ' : ''}${pin.name}`, pos.x, pos.y, 'office-room');
+        // a meeting room says the holiday, or how many are on leave; a room of somebody that they are
+        const name = pin.meet && off.tag ? `${pin.name} · ${off.tag}` : house.named(pin.name, pin.owner);
+        show(`r${pin.id}`, `${locked ? '🔒 ' : ''}${name}`, pos.x, pos.y, 'office-room');
       }
       // Keep people and room buttons ahead of optional indicators when the view is crowded.
       if (lights)

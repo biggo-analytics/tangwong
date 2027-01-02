@@ -362,19 +362,6 @@ const TVCAB=sprite2(64,48,R=>{for(let i=0;i<5;i++){R(30-i,6-i,1,1,'#9A9AA2');R(3
   R(12,26,40,2,'#F2EEE4');R(16,6,32,22,'#3A3A44');R(16,6,32,2,'#55555F');R(18,8,26,17,'#26262C');R(19,9,24,15,'#1E2A22');R(44,9,3,14,'#2A2A30');R(45,11,1,1,'#C9C9C9');R(45,15,1,1,'#C9C9C9');
   R(0,28,64,20,'#7A4E2B');R(0,28,64,2,'#9A6A3E');R(4,33,26,11,'#6A4224');R(34,33,26,11,'#6A4224');R(16,38,2,2,'#E7C46A');R(46,38,2,2,'#E7C46A');R(0,46,64,2,'#5A3820')});
 const STAIRS=sprite2(36,128,R=>{R(0,0,4,128,'#5E3A1F');R(32,0,4,128,'#5E3A1F');for(let y=0;y<128;y+=10){R(4,y,28,8,'#8E5C34');R(4,y,28,2,'#A06A3C');R(4,y+8,28,2,'#4E301A')}R(4,0,28,14,'rgba(0,0,0,.35)');R(0,0,36,4,'rgba(0,0,0,.3)')});
-const BANANA=sprite2(30,40,R=>{R(13,18,4,22,'#7E9A3E');R(13,18,1,22,'#93B24C');R(15,24,1,16,'#6A8434');
-  const leaf=(x,y,dx,dy,n,c)=>{for(let i=0;i<n;i++)R(x+i*dx,y+i*dy,3,3,c)};
-  leaf(13,17,-1,-1,11,'#3F8A34');leaf(15,17,1,-1,11,'#4FA040');leaf(14,15,0,-1,14,'#3F8A34');leaf(12,19,-1,0,12,'#4FA040');leaf(16,19,1,0,11,'#3F8A34');leaf(12,21,-1,1,6,'#5BAF4A');
-  R(17,22,4,6,'#C9C24A');R(18,23,2,4,'#DCD45E')});
-const MANGO=sprite2(56,60,(R,g)=>{R(25,36,7,24,'#6E4A2A');R(25,36,2,24,'#86603A');disc(g,28,22,21,'#2E6E2E');disc(g,18,18,11,'#3C8A38');disc(g,38,20,11,'#3C8A38');disc(g,28,12,10,'#4DA046');disc(g,22,28,8,'#357F33');
-  [[14,24],[36,14],[30,30],[42,26],[20,12]].forEach(([x,y])=>{R(x,y,2,3,'#E2B53A');R(x,y,1,1,'#F2D06A')})});
-
-function drawMat(g,x,y,w,h){const R=rectFn(g);R(x,y,w,h,'#D9B862');
-  for(let yy=0;yy<h;yy+=2)for(let xx=((yy/2)%2)*2;xx<w;xx+=4)R(x+xx,y+yy,2,2,'#CDA950');
-  const band=by=>{for(let xx=0;xx<w;xx+=2){R(x+xx,y+by,2,2,(xx/2)%2?'#B5452F':'#3E7D4F');R(x+xx,y+by+2,2,1,(xx/2)%2?'#3E7D4F':'#B5452F')}};
-  band(Math.round(h*.16));band(Math.round(h*.8)-3);
-  R(x,y,w,1,'#A5843A');R(x,y+h-1,w,1,'#A5843A');R(x,y,1,h,'#A5843A');R(x+w-1,y,1,h,'#A5843A');R(x+1,y+h,w-1,2,'rgba(0,0,0,.2)')}
-function miniCard(R,x,y,red,back){if(back){R(x,y,5,7,'#B33A2C');R(x+1,y+1,3,5,'#D9705E');return}R(x,y,5,7,'#F5F1E8');R(x,y+6,5,1,'#D3CBBB');R(x+2,y+3,1,1,red?'#C8372D':INK);R(x+1,y+1,1,1,red?'#C8372D':INK)}
 /** a pair of slippers centred on (cx,cy): the LimeZu-style sprite once loaded, else the two old flat slippers */
 function slipPair(g,R,cx,cy){if(hOk(HI.slippers))g.drawImage(HI.slippers,cx-7,cy-6);else{slipper(R,cx-3,cy-3);slipper(R,cx+1,cy-3)}}
 function slipper(R,x,y){R(x,y,3,6,'#F2F2EC');R(x,y+1,1,1,'#2F64C8');R(x+2,y+1,1,1,'#2F64C8');R(x+1,y+2,1,1,'#2F64C8')}
@@ -596,14 +583,12 @@ let meetPaint=()=>{};
 // the map's picture: one canvas for good (readers keep it), drawn again by paintStatic() when a picture arrives or the map changes
 const STATIC=mk(WW,WH);
 const PROPS=[];
-function addProp(cv,x,base,extra){PROPS.push({y:base,draw(g,t){const c=typeof cv==='function'?cv(t):cv;g.drawImage(c,x-1,base-c.height+1);if(extra)extra(g,t)}})}
 /* each legacy-house prop has two drawings: the LimeZu piece (HR true once everything has loaded) and the old code-drawn one */
 let HR=false;
 function dualProp(y,lz,old){PROPS.push({y,draw(g,t){(HR?lz:old)(g,t)}})}
 const oldProp=(cv,x,base,extra)=>(g,t)=>{const c=typeof cv==='function'?cv(t):cv;g.drawImage(c,x-1,base-c.height+1);if(extra)extra(g,t)};
 const drawLz=(im,x,base)=>(g)=>g.drawImage(im,x,base-im.naturalHeight+1);
 let TVX=0; // how far left of v1 the TV corner stands
-let tvT=0;
 /* What the TV's idle screen is drawn from at time t: the scan line's row, each dot's x, then the white dot's offsets (the old TV has 4 rows
    of dots on a 24 x 15 screen, the LimeZu one 3 on 25 x 11). The same numbers give the same picture, so the map's idle loop repaints the
    screen only when tvKey changes. Everything moves on the scan line's beat, a row every 70 ms: with the dots each on a beat of their own

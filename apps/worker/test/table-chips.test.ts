@@ -257,6 +257,36 @@ it('plays a round of Pok Deng to its end once the cards are out: starting over d
   c.send({ t: 'leave' });
   await waitFor(async () => (await wallet(owner)) > 0);
   expect(await wallet(owner)).toBe(500);
+  // one person with bots: the chips are lost, the league does not count the round
+  expect(await played(id)).toEqual([]);
+});
+
+/** Who the house league has counted rounds for. */
+const played = async (house: string) =>
+  (await bankOf(house).board('2027-01-01')).filter((r) => r.rounds).map((r) => r.uid);
+
+it('counts a round of two people and a bot in the league', async () => {
+  const { id, people, open, sit } = await crowd('แพรว', 'บอย');
+  const [a, b] = [await open(people[0]!), await open(people[1]!)];
+  await sit(a, 0);
+  await sit(b, 1);
+  a.send({ t: 'addBot', seat: 2, style: 'easy' });
+  await viewWhere(a, (v) => v.seats[2]?.bot === 'easy');
+  b.send({ t: 'bet', amount: 50 });
+  await viewWhere(b, (v) => v.seats[1]?.bet === 50);
+  a.send({ t: 'start' });
+  await viewWhere(a, (v) => v.phase === 'cut');
+  // straight to the dealer's turn with everyone's cards out, so the round does not depend on the deal
+  const st = (await tableOf(id, 'pok-1').debugState()) as PokState;
+  Object.assign(st, { phase: 'dealer', results: [], reveal: null, dealer: 0, turn: 0 });
+  st.deadline = Date.now() + 12_000;
+  for (const seat of [0, 1, 2]) Object.assign(st.seats[seat]!, { inRound: true, hand: [card(5, 0), card(2, 1)] });
+  await tableOf(id, 'pok-1').debugSet(st);
+  await viewWhere(a, (v) => v.phase === 'dealer');
+  a.send({ t: 'stand' });
+  await viewWhere(a, (v) => v.phase === 'settled');
+  await waitFor(async () => (await played(id)).length === 2);
+  expect((await played(id)).sort()).toEqual([people[0]!.uid, people[1]!.uid].sort());
 });
 
 it('lets the owner close a table without a time limit once its only person has been gone for a while', async () => {

@@ -64,8 +64,6 @@ export interface LoanNotice {
   left: number;
 }
 
-export const isOpenLoan = (l: Pick<LoanView, 'state'>) => l.state === 'offer' || l.state === 'active';
-
 const num = (n: number) => Math.round(n).toLocaleString('en-US');
 const chips = (n: number) => `${num(n)} ชิป`;
 

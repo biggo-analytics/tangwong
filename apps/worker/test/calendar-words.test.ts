@@ -75,20 +75,26 @@ it('puts the day of one person into a line and a mail', () => {
     entry('card', 'ส่งแบบ', { t1: 1020, board: 'งานเปิดตัว' }),
     entry('card', 'เสร็จแล้ว', { done: true }),
     entry('check', 'เลือกรูป'),
+    // what a team room has to do by today counts the same
+    entry('trello', 'ตรวจงาน', { t1: 1080, board: 'งานลูกค้า' }),
+    entry('job', 'เขียนสรุป'),
+    entry('job', 'ส่งไปแล้ว', { done: true }),
     // it began yesterday evening and is over by now
     entry('meet', 'ดูดาว', { day: '2027-01-03', t1: 1380, mins: 120 }),
     entry('daily', 'สแตนด์อัป', { t1: 570 }),
     entry('meet', 'คุยแผนงาน', { t1: 600, place: 'ร้านกาแฟ' }),
   ];
   const day = morning(rows, today)!;
-  expect(day.text).toBe('วันนี้: วันเปิดตัว · 09:30 สแตนด์อัป · 10:00 คุยแผนงาน · ครบกำหนด 2 งาน');
-  expect(day.mail.title).toBe('วันนี้มี 5 เรื่อง');
+  expect(day.text).toBe('วันนี้: วันเปิดตัว · 09:30 สแตนด์อัป · 10:00 คุยแผนงาน · ครบกำหนด 4 งาน');
+  expect(day.mail.title).toBe('วันนี้มี 7 เรื่อง');
   expect(day.mail.facts).toEqual([
     ['ทั้งวัน', 'วันเปิดตัว'],
     ['09:30 น.', 'สแตนด์อัป'],
     ['10:00 น.', 'คุยแผนงาน · ร้านกาแฟ'],
     ['ครบกำหนด', 'ส่งแบบ · งานเปิดตัว'],
     ['ครบกำหนด', 'เลือกรูป'],
+    ['ครบกำหนด', 'ตรวจงาน · งานลูกค้า'],
+    ['ครบกำหนด', 'เขียนสรุป'],
   ]);
   expect(day.mail.notes).toBeUndefined();
 

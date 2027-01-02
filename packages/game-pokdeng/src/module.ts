@@ -53,13 +53,18 @@ export const pokdeng = /* @__PURE__ */ defineGame<PokState, PokAction, PokView, 
   bot: { step: botStep, beforeStart: botBets },
   finished(prev, next, table) {
     if (next.phase !== 'settled' || (prev.phase === 'settled' && prev.round === next.round)) return null;
+    const people = next.results.filter((r) => !next.seats[r.seat]?.bot);
     return {
       key: `${table}:${next.round}:${next.commit.slice(0, 16)}`,
       round: next.round,
       record: { log: next.log.filter((e) => e.round === next.round), results: next.results, reveal: next.reveal },
-      results: next.results
-        .filter((r) => !next.seats[r.seat]?.bot)
-        .map((r) => ({ id: r.id, name: next.seats[r.seat]?.name ?? '', delta: r.delta, label: r.label })),
+      // one person alone with bots is practice: the chips move, the house league does not count it
+      results: (people.length > 1 ? people : []).map((r) => ({
+        id: r.id,
+        name: next.seats[r.seat]?.name ?? '',
+        delta: r.delta,
+        label: r.label,
+      })),
     };
   },
 });
