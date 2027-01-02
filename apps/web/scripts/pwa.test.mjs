@@ -355,7 +355,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   // 740 KiB: the warning when furniture closes a way, loaded with decorating, adds about 3 KiB (2027-01-01)
   // 742 KiB: the builder's owned-room rule and door aim add about 1.4 KiB to the player client (2027-01-01)
   // 743 KiB: leave and holidays at the rooms and beside people (ADR 0058) add about 0.7 KiB to the lists and the map (2027-01-01)
-  assert.ok(total <= 743 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 746 KiB: GitHub rows now ship with chat (they arrived after the history and left it scrolled up), about 2.5 KiB (2027-01-02)
+  assert.ok(total <= 746 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);

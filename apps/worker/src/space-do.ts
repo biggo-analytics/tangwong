@@ -131,7 +131,6 @@ import {
   freshFight,
   fromFront,
   GAME_LABELS,
-  GH_CARDS_KEPT,
   GH_HOUSE_MAX,
   GH_ROOM_MAX,
   type GhAction,
@@ -8081,14 +8080,6 @@ export class SpaceDO extends DurableObject<Env> {
         ref,
         JSON.stringify(card),
       );
-      // the room keeps the newest cards only
-      this.sql.exec(
-        "DELETE FROM chat WHERE ch = ? AND uid = 'sys:github' AND id NOT IN (SELECT id FROM chat WHERE ch = ? AND uid = 'sys:github' ORDER BY id DESC LIMIT ?)",
-        ch,
-        ch,
-        GH_CARDS_KEPT,
-      );
-      this.sql.exec('DELETE FROM gh_chat_cards WHERE chat NOT IN (SELECT id FROM chat)');
     }
     const msg: ChatMsg = { id, uid: 'sys:github', name: 'GitHub', text, scope: 'all', at: now, ch, gh: { repo, card } };
     this.tellChannel(room, { v: 1, t: old ? 'gh.card' : 'chat', msg } as SpaceServerMsg);

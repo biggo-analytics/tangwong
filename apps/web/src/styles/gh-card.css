@@ -77,6 +77,8 @@
 .chat li.ghgroup,
 .chat ol.msgs > li.ghgroup {
   display: block;
+  /* the list is a flex column: with overflow hidden a long block would be squashed to fit, and nothing would scroll */
+  flex: none;
   list-style: none;
   margin: 8px 12px;
   padding: 0;

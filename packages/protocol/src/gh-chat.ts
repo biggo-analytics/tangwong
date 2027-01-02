@@ -11,8 +11,6 @@ export const GH_REPO = /^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/;
 export const GH_HOUSE_MAX = 30;
 /** Repositories one chat room listens to. */
 export const GH_ROOM_MAX = 10;
-/** Cards a chat room keeps (the newest). */
-export const GH_CARDS_KEPT = 60;
 
 const repo = v.pipe(v.string(), v.regex(GH_REPO));
 const zone = v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,15})$/));

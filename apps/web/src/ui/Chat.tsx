@@ -40,13 +40,13 @@ import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Modal, Portrait } from './common';
 import { DayLine, useCurrentDay, useDayTick } from './DayLine';
 import { DeskWork, deskBody } from './DeskNote';
+import { FeedGroup } from './FeedCard';
 import { FileCard, FilesPane } from './Files';
 import { RemindDialog, remindWhen } from './Remind';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
 const LeaveCardRow = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveCardRow), null);
-const FeedGroup = lazyOf(() => import('./GithubRooms').then((m) => m.FeedGroup), null);
 const GithubRoomFeeds = lazyOf(() => import('./GithubRooms').then((m) => m.GithubRoomFeeds));
 
 /** Make or change a chat room: its name and who may see it (staff always can). */
@@ -541,14 +541,15 @@ export function ChatPanel({
   useEffect(() => {
     if (roomId > 0 && !current) setSel(narrow ? null : { k: 'room', id: 0 });
   }, [roomId, current, narrow]);
-  // histories load when a conversation opens; every room once, so the list can show its last message
+  // Histories load when a conversation opens; every room once, so the list can show its last message. A live message
+  // that arrived before (a GitHub card while the chat was closed) is not a history: only `histMeta` says one was loaded.
   useEffect(() => {
-    for (const c of rooms) if (!house.roomChat.value[c.id]) house.send({ t: 'ch.sync', id: c.id });
-  }, [rooms.length, house.status.value]);
+    for (const c of rooms) if (!house.histMeta.value[`room:${c.id}`]) house.send({ t: 'ch.sync', id: c.id });
+  }, [rooms.length, house.status.value, house.sid.value]);
   // Fetch a group's history when opened, even if a live message arrived before the first sync.
   useEffect(() => {
     if (current?.group && key && !house.histMeta.value[key]) house.send({ t: 'ch.sync', id: current.id });
-  }, [current?.group, key, house.status.value]);
+  }, [current?.group, key, house.status.value, house.sid.value]);
   useEffect(() => {
     if (peerUid && !house.dmChat.value[peerUid]) house.send({ t: 'dm.sync', with: peerUid });
   }, [peerUid, !!house.dmChat.value[peerUid]]);
@@ -595,7 +596,7 @@ export function ChatPanel({
     };
   }, [nearView]);
   // to the bottom when a conversation opens or a newer message arrives; not when older pages are added above
-  const lastShown = useRef<{ key: string | null; id: number }>({ key: null, id: 0 });
+  const lastShown = useRef<{ key: string | null; id: number; paged: boolean }>({ key: null, id: 0, paged: false });
   const anchor = useRef<{ h: number; top: number } | null>(null);
   const rememberScroll = useRef<(() => void) | null>(null);
   const meta = key ? house.histMeta.value[key] : undefined;
@@ -606,12 +607,16 @@ export function ChatPanel({
     if (anchor.current && lastShown.current.key === key && lastShown.current.id === tail) {
       el.scrollTop = el.scrollHeight - anchor.current.h + anchor.current.top;
       rememberScroll.current?.();
-    } else if (lastShown.current.key !== key || (lastShown.current.id !== tail && !meta?.newer)) {
+    } else if (
+      lastShown.current.key !== key ||
+      // a newer message, or the history arriving under the few live messages that were already shown
+      (!meta?.newer && (lastShown.current.id !== tail || (!lastShown.current.paged && !!meta)))
+    ) {
       el.scrollTo({ top: el.scrollHeight });
     }
     anchor.current = null;
-    lastShown.current = { key, id: tail };
-  }, [lines.length, lines[0]?.id, lines.at(-1)?.id, key, tab, convSearch]);
+    lastShown.current = { key, id: tail, paged: !!meta };
+  }, [lines.length, lines[0]?.id, lines.at(-1)?.id, !meta, key, tab, convSearch]);
   useEffect(() => followLatestOnResize(list.current, rememberScroll), [key, tab, convSearch, editing]);
   const more = () => {
     const el = list.current;
