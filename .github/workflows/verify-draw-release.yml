@@ -1,0 +1,69 @@
+name: Reconcile game tables with main
+on:
+  push:
+    branches: [chore/verify-draw-a4b9ca8]
+    paths: ['.github/workflows/verify-draw-release.yml']
+permissions:
+  contents: write
+jobs:
+  prepare:
+    if: github.repository == 'biggo-analytics/tangwong' && github.actor == 'chaiyaphum'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: a4b9ca884d15a3dee36d0761e6631116c2328c7e
+      - name: Merge the reviewed heads and inspect remaining conflicts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          base=a4b9ca884d15a3dee36d0761e6631116c2328c7e
+          for head in 5fe639fa64a8666073aa164299090e27b581d61f e5c223ad09fe6056e1a64c9f58e840b4d1dde710 c65e2deec74ca206660e266a81fc35882d184f3f; do
+            git merge-tree --write-tree --name-only "$base" "$head" || test $? -eq 1
+          done
+          test "$(git rev-parse origin/feat/open-tables)" = c65e2deec74ca206660e266a81fc35882d184f3f
+          git switch --detach c65e2deec74ca206660e266a81fc35882d184f3f
+          git merge --no-ff --no-commit "$base" || test $? -eq 1
+          test "$(git diff --name-only --diff-filter=U)" = apps/web/public/updates.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, subprocess
+          p=Path('apps/web/public/updates.json')
+          def get(sha):
+              return json.loads(subprocess.check_output(['git','show',sha+':'+str(p)]))
+          main=get('a4b9ca884d15a3dee36d0761e6631116c2328c7e')
+          added=[e for e in get('HEAD') if e['id'] not in {n['id'] for n in main}]
+          assert [a['id'] for a in added] == ['how-to-play-every-game','open-tables-ten-seats']
+          p.write_text(json.dumps(added+main,ensure_ascii=False,indent=2)+'\n')
+          PY
+          git add apps/web/public/updates.json
+          git commit -m 'Reconcile table release notes with the latest main'
+          git diff --stat "$base" HEAD
+          git diff --quiet "$base" HEAD -- .github
+      - uses: ./.github/actions/setup
+      - name: Format and validate updates
+        env:
+          GITHUB_HEAD_REF: feat/open-tables
+        run: |
+          pnpm exec biome check --write apps/web/public/updates.json
+          git add apps/web/public/updates.json
+          git diff --cached --quiet || git commit -m 'Format the combined update list'
+          git diff --stat a4b9ca884d15a3dee36d0761e6631116c2328c7e HEAD
+          node --test scripts/updates.test.mjs
+          pnpm lint
+      - name: Publish reviewed branch changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet c65e2deec74ca206660e266a81fc35882d184f3f HEAD -- .github
+          git diff --check c65e2deec74ca206660e266a81fc35882d184f3f HEAD
+          git merge-base --is-ancestor c65e2deec74ca206660e266a81fc35882d184f3f HEAD
+          gh auth setup-git
+          git push origin HEAD:refs/heads/feat/open-tables
