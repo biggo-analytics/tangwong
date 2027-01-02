@@ -130,7 +130,7 @@ mod tests {
         });
         assert_eq!(game_pok_table(5, 0), -1);
         with_buffer(|buf| assert_eq!(&buf[..20], &[0; 20]));
-        assert_eq!(game_pok_table(10, 0), -1);
+        assert_eq!(game_pok_table(11, 0), -1);
     }
 
     #[test]

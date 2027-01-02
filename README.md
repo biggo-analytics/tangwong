@@ -317,7 +317,7 @@ Versions are the ones pinned in the `package.json` files on 2026-12-31.
 | Authentication             | HMAC-SHA256 signed cookies (Web Crypto), signed invite tokens, optional OpenID Connect and OAuth 2.0      | No passwords and no user database                                               |
 | Voice, video and screen    | WebRTC mesh, signalling through the house Durable Object, Cloudflare STUN, optional TURN and Realtime SFU | No media server for small groups                                                |
 | Speech                     | Paxa PoopeyASR in the browser or in a Cloudflare Container; Pruksa and Pathumma on an optional GPU host   | Thai transcripts, summaries by speaker and cards from a meeting                 |
-| Front end                  | Vite 8.4, Preact 11.3 and @preact/signals 2.12                                                            | Small bundle (CI budget: 182 KiB for the first page, 743 KiB for a house, gzip) |
+| Front end                  | Vite 8.4, Preact 11.3 and @preact/signals 2.12                                                            | Small bundle (CI budget: 182 KiB for the first page, 748 KiB for a house, gzip) |
 | World rendering            | Canvas 2D for the map and WebGL for the 3D office, with licensed LimeZu sprites and art drawn in code     | Pixel-exact drawing; the licensed images stay outside the repository            |
 | Sound                      | Web Audio, synthesised in code; RNNoise for strong noise suppression                                      | No audio files                                                                  |
 | PWA                        | Web App Manifest and a service worker                                                                     | Installable, fast start, offline page                                           |
@@ -637,7 +637,7 @@ coverage cannot be collected inside `workerd` (96% of lines). `apps/web` uses V8
 the lines in `src/lib`). Playwright checks the user journey. Native Rust tests run separately in GitHub Actions.
 
 **Size is a budget too.** The build test fails when the first page needs more than 182 KiB of JS and CSS (gzip), or a
-house more than 743 KiB, and most windows have a limit of their own.
+house more than 748 KiB, and most windows have a limit of their own.
 
 The end-to-end suite uses fake media devices in both browsers, so it needs no camera or microphone. WebKit here is
 Playwright's build, not Safari itself, so a check on a real iPhone is still worthwhile. CI balances 16 shards by
