@@ -6,14 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const testDir = resolve(repo, 'apps/web/e2e');
 
-// Mean file durations from CI #51596823532 and #51636165259, standard suite only.
+// Median standard-suite file durations measured in Actions run 53255267334 across six CI runs.
 // Entries are ms [Chrome, WebKit]. Zero denotes a conditional file and never excludes it.
 const durations = JSON.parse(readFileSync(new URL('e2e-durations.json', import.meta.url), 'utf8'));
-// Account for the separate SFU, voice, monitor and v2 office steps on jobs 1–3 and 7.
+// Reserve the SFU, voice, monitor, audio benchmark and v2 office steps on jobs 1–4 and 7.
 // Use each project's median file time for new and renamed tests.
 const projects = [
-  { name: 'chrome', reserve: [50000, 74000, 83000, 0, 0, 0], median: 6250 },
-  { name: 'webkit', reserve: [204000, 0, 0, 0, 0, 0, 0, 0, 0, 0], median: 12350 },
+  { name: 'chrome', reserve: [55000, 47000, 49000, 22000, 0, 0], median: 8200 },
+  { name: 'webkit', reserve: [97500, 0, 0, 0, 0, 0, 0, 0, 0, 0], median: 13629 },
 ];
 
 // Match Playwright's default .spec/.test JS and TS files, including nested directories.
@@ -40,10 +40,20 @@ export function planShards(files = specFiles(), timings = durations) {
   const ordered = [...files].sort();
   return projects.flatMap(({ name, reserve, median }, index) => {
     const lanes = reserve.map((ms) => ({ project: name, ms, files: [] }));
-    const work = ordered.map((file) => ({ file, ms: timings[file]?.[index] ?? median }));
+    const work = ordered.map((file) => {
+      const ms = timings[file]?.[index] ?? median;
+      if (!Number.isSafeInteger(ms) || ms < 0) throw new Error(`Invalid ${name} timing for ${file}`);
+      return { file, ms };
+    });
     work.sort((a, b) => b.ms - a.ms);
+    let remaining = work.length;
     for (const { file, ms } of work) {
-      const lane = lanes.reduce((a, b) => (b.ms < a.ms ? b : a));
+      // Reserve a final file for each empty lane. A heavy extra suite can otherwise
+      // leave a shard without filters, even when we have enough files for every job.
+      const empty = lanes.filter((l) => !l.files.length);
+      const pool = empty.length && remaining === empty.length ? empty : lanes;
+      const lane = pool.reduce((a, b) => (b.ms < a.ms ? b : a));
+      remaining--;
       lane.files.push(file);
       lane.ms += ms;
     }

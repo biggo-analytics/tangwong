@@ -60,6 +60,9 @@ export interface FightItem {
 
 const A = Math.PI / 180;
 export const FIGHT_RELOAD_MS = 3000;
+/** Running shoes: how long they last and how much faster the person runs. */
+export const FIGHT_BOOST_MS = 10_000;
+export const FIGHT_BOOST_X = 1.5;
 /** Half the width of a far item's line, in px. */
 export const FIGHT_LINE_HALF = 14;
 /** The house's own shop sells this much cheaper (percent), and has the `only` items. */
@@ -168,13 +171,9 @@ export const FIGHT_ITEMS: Record<FightItemId, FightItem> = {
     arc: 0,
     gapMs: 800,
     uses: 1,
-    boost: 10_000,
+    boost: FIGHT_BOOST_MS,
   },
 };
-
-/** Running shoes: how long they last and how much faster the person runs. */
-export const FIGHT_BOOST_MS = 10_000;
-export const FIGHT_BOOST_X = 1.5;
 
 export const FIGHT_ITEM_IDS = Object.keys(FIGHT_ITEMS) as FightItemId[];
 export const isFightItem = (id: unknown): id is FightItemId => typeof id === 'string' && Object.hasOwn(FIGHT_ITEMS, id);
@@ -263,9 +262,6 @@ export function bagUse(bag: FightBag, id: FightItemId): FightBag {
   const sel = bag.slots[bag.sel - 1] === id ? 0 : bag.sel;
   return { sel, slots, left };
 }
-
-/** Can the item be used up by pressing hit (it takes a slot, is not worn)? */
-export const fightUsable = (id: FightItemId): boolean => !isWorn(id);
 
 // ---------- who a hit reaches ----------
 

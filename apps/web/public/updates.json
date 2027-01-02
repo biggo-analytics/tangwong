@@ -13,6 +13,32 @@
     ]
   },
   {
+    "id": "loans-house-switch",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สลับบ้านแล้วเห็นรายการยืมชิปของบ้านที่เปิดอยู่",
+      "เมื่อเปลี่ยนบ้านระหว่างรอโหลด ระบบจะแยกรายการยืมชิปของแต่ละบ้าน และไม่แจ้งข้อเสนอค้างจากบ้านที่ปิดไปแล้ว"
+    ],
+    "en": [
+      "Switching houses keeps chip loans separate",
+      "When you switch houses while loans load, a late reply from the previous house no longer replaces your current list or announces an old offer."
+    ]
+  },
+  {
+    "id": "pokdeng-bot-winnings",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป๊อกเด้ง เล่นกับบอทได้ชิปไม่เกินที่ตัวเองเสี่ยง",
+      "เมื่อเล่นกับบอท ผู้เล่นได้ต่อตาไม่เกินชิปที่มีบนโต๊ะ เจ้ามือได้จากบอทรวมกันไม่เกินชิปที่มีตอนเริ่มตา ระหว่างคนด้วยกันคิดเหมือนเดิม ตาที่มีคนเดียวเล่นกับบอทไม่นับในลีก และข้อความตอนกดเริ่มใหม่บอกตรงตามที่เกิดขึ้นจริงแล้ว"
+    ],
+    "en": [
+      "Pok Deng: against bots you win no more than you risk",
+      "Against bots a player wins at most the chips they have, and a dealer at most what they started the round with. Between people nothing changes. One person alone with bots no longer counts in the league, and the start-over message is corrected."
+    ]
+  },
+  {
     "id": "github-room-history",
     "day": null,
     "kind": "fixed",
@@ -163,6 +189,32 @@
     "en": [
       "Choosing new GitHub repositories is now part of the list",
       "After pressing เพิ่ม repo (add a repository) in house settings, a button under the list, เลือก repo เพิ่มในหน้า GitHub (choose more repositories on GitHub), takes you to pick repositories that are not listed yet. It replaces the separate link beside the buttons."
+    ]
+  },
+  {
+    "id": "line-event-share-devices",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แชร์นัดผ่าน LINE ได้จากคอมพิวเตอร์",
+      "บนคอมพิวเตอร์ ปุ่มแชร์เปิดหน้าส่งข้อความของ LINE บนมือถือเปิดแอป สมาชิกคัดลอกลิงก์นัดครั้งที่เลือกได้ เจ้าของบ้านเห็นว่าบอทพร้อมส่งสรุปหรือยังและขอรหัสใหม่ได้เมื่อรหัสเดิมหมดอายุ"
+    ],
+    "en": [
+      "Share an event from a computer with LINE",
+      "The share button opens LINE web sharing on desktop and the app on mobile. Copy a link to the selected date for house members. Owners can check bot availability and replace an expired group code."
+    ]
+  },
+  {
+    "id": "browser-push-delivery",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รับแจ้งเตือนจาก Chrome รุ่นใหม่",
+      "รองรับปลายทางแจ้งเตือนใหม่ของ Chrome หากรับได้เฉพาะตอนเปิดบ้าน การตั้งค่าจะแจ้งให้ทราบและให้ลองเชื่อมต่ออีกครั้ง"
+    ],
+    "en": [
+      "Receive notifications in newer Chrome versions",
+      "Updated support for Chrome push delivery. If alerts only work with the house open, notification settings explain the limit and let you retry."
     ]
   },
   {

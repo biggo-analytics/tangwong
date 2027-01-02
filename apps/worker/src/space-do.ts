@@ -10820,7 +10820,8 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM chat_sched WHERE id = ?', r.id);
       touched.add(r.uid);
       const who = this.memberRow(r.uid);
-      if (!who || who.banned || !this.schedTargetOk(r.uid, r.ch, r.peer)) continue;
+      if (!who || who.banned) continue;
+      // Both posting paths check the current recipient or room permissions before writing.
       const me = { uid: r.uid, name: who.name };
       if (r.peer) this.postDm(me, { to: r.peer, text: r.text }, now);
       else this.postChat(me, { text: r.text, ch: r.ch }, now);

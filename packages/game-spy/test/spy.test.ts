@@ -11,12 +11,14 @@ import {
   GUESS_SECONDS,
   LOCATION_COUNT,
   LOCATIONS,
+  locationOf,
   MAX_ACCUSATIONS,
   parseSpyRules,
   restoreSpy,
   SEATS,
   type SpyAction,
   type SpyState,
+  safeSpyRules,
   spy,
   spyBotStep,
   viewSpy,
@@ -63,6 +65,17 @@ describe('the places', () => {
       expect(l.roles).toHaveLength(6);
       expect(new Set(l.roles).size).toBe(6);
     }
+  });
+
+  it('resolves saved IDs and leaves a hidden or unknown place undisclosed', () => {
+    for (const place of LOCATIONS) expect(locationOf(place.id)).toBe(place);
+    for (const id of [null, undefined, '', 'unknown', 'constructor']) expect(locationOf(id)).toBeNull();
+  });
+
+  it('defaults missing rules and rejects invalid timer bounds without coercion', () => {
+    expect(parseSpyRules(null)).toEqual({ locations: 30, minutes: 8 });
+    for (const minutes of [3, 15]) expect(safeSpyRules({ minutes })).toEqual({ locations: 30, minutes });
+    for (const minutes of [2, 3.5, 16, '8', null]) expect(safeSpyRules({ minutes })).toBeNull();
   });
 
   it('draws the chosen number of different places from the pool', () => {

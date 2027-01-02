@@ -16,7 +16,7 @@ import { toLocalInput } from '../lib/sched';
 import { me, toast } from '../lib/store';
 import { clock, day, until } from '../lib/util';
 import { ConfirmButton, Icon, Modal } from './common';
-import { DestinationLinks, destinationUrl } from './DestinationLinks';
+import { copyMemberLink, DestinationLinks, destinationUrl, eventShare } from './DestinationLinks';
 
 const RSVP_TEXT: Record<Rsvp, string> = { yes: 'มา', maybe: 'อาจจะ', no: 'ไม่มา' };
 type Destination = { key: string; game: GameKind; target: EventTargetRef; name: string };
@@ -213,10 +213,17 @@ export function ScheduleModal({ house, members, link, ready, onClose, onJoin }: 
                     class="btn sm"
                     target="_blank"
                     rel="noopener noreferrer"
-                    href={`https://line.me/R/share?${new URLSearchParams({ text: lineText(ev, house.id, houseName, place?.name) })}`}
+                    href={eventShare(lineText(ev, house.id, houseName, place?.name))}
                   >
                     แชร์นัดลง LINE
                   </a>
+                  <button
+                    type="button"
+                    class="btn sm"
+                    onClick={() => void copyMemberLink(destinationUrl(house.id, { event: ev.id }))}
+                  >
+                    คัดลอกลิงก์นัด
+                  </button>
                   {(ev.uid === self.uid || staff) && (
                     <>
                       <button
@@ -314,77 +321,99 @@ export function ScheduleModal({ house, members, link, ready, onClose, onJoin }: 
           </button>
         </form>
       </div>
-      {house.house.value && <LineGroupLink house={house.house.value.id} staff={house.role.value === 'owner'} />}
+      {house.house.value && (
+        <LineGroupLink
+          key={house.id + house.role.value}
+          house={house.house.value.id}
+          owner={house.role.value === 'owner'}
+        />
+      )}
     </Modal>
   );
 }
 
 /** Link the house to a LINE group for new-game posts and 30-minute reminders. */
-export function LineGroupLink({ house, staff }: { house: string; staff: boolean }) {
-  const [info, setInfo] = useState<{ enabled: boolean; linked: boolean } | null>(null);
-  const [code, setCode] = useState<string | null>(null);
+export function LineGroupLink({ house, owner }: { house: string; owner: boolean }) {
+  const [info, setInfo] = useState<{ enabled: boolean; linked: boolean } | null>();
+  const [code, setCode] = useState<{ code: string; expiresInMin: number }>();
+  const [busy, setBusy] = useState(false);
   const load = () =>
     api
       .line(house)
-      .then(setInfo)
+      .then((result) => {
+        if (result.linked || !result.enabled) setCode(undefined);
+        setInfo(result);
+      })
       .catch(() => setInfo(null));
   useEffect(() => {
     void load();
   }, [house]);
-  if (!info?.enabled) return null;
+  useEffect(() => {
+    if (!code) return;
+    const timer = setTimeout(() => {
+      setCode(undefined);
+      void load();
+    }, code.expiresInMin * 60000);
+    return () => clearTimeout(timer);
+  }, [code]);
+  if (info === undefined || (!owner && !info?.enabled)) return null;
   return (
     <section class="linegroup">
       <h3>แจ้งเตือนเข้ากลุ่ม LINE</h3>
-      {info.linked ? (
+      {!info ? (
+        <p role="alert">ตรวจสถานะบอทไม่ได้ คุณยังแชร์นัดลง LINE ได้เอง</p>
+      ) : !info.enabled ? (
+        <p>ระบบยังไม่เปิดบอท LINE จึงส่งแจ้งเตือนและสรุปประชุมเข้ากลุ่มไม่ได้ คุณยังแชร์นัดลง LINE ได้เอง</p>
+      ) : info.linked ? (
         <p>
-          ผูกกลุ่มแล้ว บอทจะแจ้งนัดใหม่และเตือนก่อนเริ่ม 30 นาที ผู้เริ่ม Daily หรือเจ้าของบ้านสำหรับประชุมอื่นเลือกตรวจและส่งสรุปเข้ากลุ่มได้{' '}
-          {staff && (
-            <ConfirmButton
-              class="btn sm ghost"
-              label="เลิกผูก"
-              confirm="เลิกผูกเลย?"
-              onConfirm={() =>
-                void api
-                  .lineUnlink(house)
-                  .then(load)
-                  .catch((e) => toast(errorText(e)))
-              }
-            />
-          )}
+          ผูกกลุ่มแล้ว บอทแจ้งนัดใหม่และเตือนล่วงหน้า 30 นาที ผู้เริ่ม Daily ตรวจและยืนยันส่งสรุปรอบของตนได้ ส่วนการประชุมอื่นให้เจ้าของบ้านเป็นผู้ส่ง
         </p>
-      ) : staff ? (
-        code ? (
-          <ol>
-            <li>เพิ่มบัญชี LINE ทางการของตั้งวง (บอท) เข้ากลุ่มเพื่อน</li>
-            <li>
-              พิมพ์ในกลุ่ม: <b class="code">ตั้งวง {code}</b>
-            </li>
-            <li>รหัสใช้ได้ครั้งเดียว ภายใน 30 นาที</li>
-            <li>
-              <button type="button" class="btn sm" onClick={() => void load()}>
-                เช็กสถานะ
-              </button>
-            </li>
-          </ol>
-        ) : (
-          <p>
-            ให้บอทโพสต์นัดและเตือนเพื่อนในกลุ่ม LINE อัตโนมัติ และเปิดให้ผู้มีสิทธิ์ตรวจและยืนยันส่งสรุปเข้ากลุ่ม{' '}
-            <button
-              type="button"
-              class="btn sm primary"
-              onClick={() =>
-                void api
-                  .lineLink(house)
-                  .then((r) => setCode(r.code))
-                  .catch((e) => toast(errorText(e)))
-              }
-            >
-              ผูกกลุ่ม LINE
-            </button>
-          </p>
-        )
+      ) : !owner ? (
+        <p>เฉพาะเจ้าของบ้านผูกกลุ่ม LINE ได้</p>
+      ) : code ? (
+        <p>
+          เพิ่มบอทตั้งวงเข้ากลุ่ม แล้วพิมพ์ <b class="code">ตั้งวง {code.code}</b> รหัสใช้ครั้งเดียวใน {code.expiresInMin} นาที
+        </p>
       ) : (
-        <p class="muted">ให้เจ้าของบ้านหรือผู้ช่วยดูแลผูกกลุ่ม LINE เพื่อรับแจ้งเตือนนัด</p>
+        <p>ผูกกลุ่มเพื่อแจ้งเตือนนัดอัตโนมัติ และให้ผู้มีสิทธิ์ตรวจและยืนยันส่งสรุปประชุมเข้ากลุ่ม</p>
+      )}
+      {owner && (!info || code) && (
+        <button type="button" class="btn sm" onClick={() => void load()}>
+          เช็กสถานะ
+        </button>
+      )}
+      {owner && info?.linked ? (
+        <ConfirmButton
+          class="btn sm ghost"
+          label="เลิกผูก"
+          confirm="เลิกผูกเลย?"
+          onConfirm={() =>
+            void api
+              .lineUnlink(house)
+              .then(load)
+              .catch((e) => toast(errorText(e)))
+          }
+        />
+      ) : (
+        owner &&
+        info?.enabled && (
+          <button
+            type="button"
+            class="btn sm primary"
+            disabled={busy}
+            onClick={() => {
+              setCode(undefined);
+              setBusy(true);
+              void api
+                .lineLink(house)
+                .then(setCode)
+                .catch((e) => toast(errorText(e)))
+                .finally(() => setBusy(false));
+            }}
+          >
+            {code ? 'ขอรหัสใหม่' : 'ผูกกลุ่ม LINE'}
+          </button>
+        )
       )}
     </section>
   );

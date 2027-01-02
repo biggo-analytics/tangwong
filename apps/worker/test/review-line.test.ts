@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { dayKey } from '@tangwong/meeting';
 import type { SpaceServerMsg, StandupPreview } from '@tangwong/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { SpaceDO } from '../src/space-do';
+import { SpaceDO } from '../src/space-do';
 import { api, type Client, connect, inviteAndJoin, newHouse, signup } from './helpers';
 
 const clients: Client<SpaceServerMsg>[] = [];
@@ -40,7 +40,7 @@ async function setup() {
         cookie,
         body: { room: 'meet', sid, provider: 'line', ...fields },
       });
-    return { c, post };
+    return { c, post, sid };
   };
   const a = await open(owner.cookie);
   const b = await open(friend.cookie);
@@ -80,6 +80,43 @@ it('sends only approved Daily text to the linked group once and invalidates a pr
     messages: [{ type: 'text', text: `${current.header}\n\nตรวจแล้ว` }],
   });
   expect((await post(load)).status).toBe(403);
+});
+
+it('reserves a Daily review for the starter even when the starter is a member and the other attendee owns the house', async () => {
+  const { friend, post, request } = await setup();
+  friend.c.send({ t: 'mt.start', shuffle: false, secs: 90 });
+  await friend.c.next('mt', (m) => !!m.meet.standup);
+  friend.c.send({ t: 'mt.end' });
+  const { meet } = await friend.c.next('mt', (m) => !!m.meet.history[0]);
+  const { id, startedAt } = meet.history[0]!;
+  const preview = { action: 'preview', id, startedAt };
+  expect((await post(preview)).status).toBe(403);
+  expect((await friend.post(preview)).status).toBe(200);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('lets the owner review and approve meeting tasks without a speech service or recorded clips', async () => {
+  const { c, owner, sid, request, stub } = await setup();
+  c.send({ t: 'mt.add', list: 'todo', text: 'ส่งรายงาน', who: 'ต้น' });
+  const { meet } = await c.next('mt', (m) => m.meet.todo.length === 1);
+  const at = meet.todo[0]!.at;
+  const ref = { provider: 'line', room: 'meet', sid, startedAt: at - 1, endedAt: at + 1 } as const;
+  await runInDurableObject(stub, async (_o, state) => {
+    const room = new SpaceDO(state, { ...env, SPEECH: undefined } as unknown as Env);
+    const draft = await room.reviewStandup(owner.uid, { ...ref, action: 'meeting-preview' });
+    if (typeof draft !== 'object' || !('revision' in draft)) throw new Error('Missing task preview');
+    expect(draft).toMatchObject({ clips: 0, canSend: true });
+    expect(draft.text).toContain('ส่งรายงาน');
+    expect(request).not.toHaveBeenCalled();
+    const result = await room.reviewStandup(owner.uid, {
+      ...ref,
+      action: 'meeting-send',
+      text: draft.text,
+      revision: draft.revision,
+    });
+    expect(result).toEqual({ ok: true, sent: true });
+  });
+  expect(request).toHaveBeenCalledOnce();
 });
 
 it('limits time range approval to the owner, rejects duplicate evidence after delivery failure and respects unlink', async () => {

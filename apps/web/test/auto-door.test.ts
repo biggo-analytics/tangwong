@@ -41,6 +41,20 @@ describe('automatic doors', () => {
     ]);
   });
 
+  it('includes the trigger boundary on every side and excludes the next pixel', () => {
+    const opens = (x: number, y: number) => {
+      const doors = door();
+      stepDoors(doors, [{ x, y }], FRAME_MS, free);
+      return doors[0]!.f > 0;
+    };
+    expect(opens(1008, 128)).toBe(true);
+    expect(opens(1072, 224)).toBe(true);
+    expect(opens(1007, 128)).toBe(false);
+    expect(opens(1073, 224)).toBe(false);
+    expect(opens(1008, 127)).toBe(false);
+    expect(opens(1072, 225)).toBe(false);
+  });
+
   it('close 500 ms after nobody is in range, never on someone standing in the doorway', () => {
     const d = door();
     run(d, [at], 1000);

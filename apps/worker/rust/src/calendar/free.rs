@@ -7,6 +7,13 @@ const DAY: i32 = 1440;
 const A_DAY: usize = 3;
 /// More people than an appointment may have.
 const PEOPLE: u32 = 256;
+const SLOT_BYTES: usize = 4 + PEOPLE as usize / 8;
+
+struct Slot {
+    from: i32,
+    away: u32,
+    seen: [u64; PEOPLE as usize / 64],
+}
 
 /// Times at which the fewest people are busy, best first, and at most three on a day.
 ///
@@ -14,7 +21,8 @@ const PEOPLE: u32 = 256;
 /// Minutes count from midnight of the first day of the search. `days` has a bit for each day that may be used, from
 /// `open` to `close` in minutes of the day; nothing starts before `now`. A proposal starts at a multiple of `step`.
 ///
-/// The answer takes the place of the rows: the first minute, and how many people are busy then, as two `i32`.
+/// The answer takes the place of the rows: the first minute as an `i32`, then 32 bytes with one bit per busy person,
+/// least significant bit first. At most 32 days of three proposals fit comfortably in the same buffer.
 /// It is the number of proposals, or -1 for input that makes no sense.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)] // plain numbers are all that crosses the boundary
@@ -49,7 +57,9 @@ pub extern "C" fn cal_free(
             })
             .filter(|(who, start, end)| *who < people && start < end)
             .collect();
-        let mut found: Vec<(u32, i32)> = Vec::new();
+        let mut candidates = Vec::new();
+        let mut chosen: Vec<Slot> = Vec::new();
+        let rank = |s: &Slot| (s.away, s.from);
         for day in (0..32).filter(|day| days & (1 << day) != 0) {
             let midnight = day * DAY;
             let today: Vec<_> = busy
@@ -67,25 +77,34 @@ pub extern "C" fn cal_free(
                         seen[*who as usize / 64] |= 1 << (who % 64);
                     }
                 }
-                found.push((seen.iter().map(|part| part.count_ones()).sum(), from));
+                let away = seen.iter().map(|part| part.count_ones()).sum();
+                if away < people {
+                    candidates.push(Slot { from, away, seen });
+                }
+            }
+            // Only proposals on the same day can rule each other out. Keep at most three masks
+            // per day for the final ranking instead of keeping every candidate across all days.
+            candidates.sort_unstable_by_key(rank);
+            let first = chosen.len();
+            for slot in candidates.drain(..) {
+                if chosen[first..]
+                    .iter()
+                    .all(|s| (s.from - slot.from).abs() >= mins)
+                {
+                    chosen.push(slot);
+                    if chosen.len() - first == A_DAY {
+                        break;
+                    }
+                }
             }
         }
-        found.sort_unstable();
-        let mut chosen: Vec<(u32, i32)> = Vec::new();
-        for (away, from) in found {
-            // somebody always has to be there
-            if away == people || chosen.len() == limit {
-                break;
+        chosen.sort_unstable_by_key(rank);
+        chosen.truncate(limit);
+        for (slot, out) in chosen.iter().zip(buf.as_chunks_mut::<SLOT_BYTES>().0) {
+            out[..4].copy_from_slice(&slot.from.to_le_bytes());
+            for (part, word) in slot.seen.iter().zip(out[4..].as_chunks_mut::<8>().0) {
+                *word = part.to_le_bytes();
             }
-            let day = from / DAY;
-            let mut same = chosen.iter().filter(|(_, at)| at / DAY == day);
-            if same.clone().count() < A_DAY && same.all(|(_, at)| (at - from).abs() >= mins) {
-                chosen.push((away, from));
-            }
-        }
-        for ((away, from), out) in chosen.iter().zip(buf.as_chunks_mut::<8>().0) {
-            out[..4].copy_from_slice(&from.to_le_bytes());
-            out[4..].copy_from_slice(&(*away as i32).to_le_bytes());
         }
         chosen.len() as i32
     })
@@ -131,12 +150,13 @@ mod tests {
         let n = cal_free(busy.len(), people, mins, OPEN, CLOSE, days, now, 30, 5);
         assert!(n >= 0);
         with_buffer(|buf| {
-            buf.as_chunks::<8>()
+            buf.as_chunks::<SLOT_BYTES>()
                 .0
                 .iter()
                 .take(n as usize)
                 .map(|raw| {
-                    let [from, away] = row(raw);
+                    let [from] = row(raw);
+                    let away = raw[4..].iter().map(|b| b.count_ones() as i32).sum();
                     (from, away)
                 })
                 .collect()
@@ -166,6 +186,41 @@ mod tests {
         assert_eq!(free(&busy, 2, 480, 1, 0), [(540, 1)]);
         // everybody away: nothing to propose
         assert_eq!(free(&[[0, 0, DAY]], 1, 60, 1, 0), []);
+    }
+
+    #[test]
+    fn returns_each_busy_person_once_in_their_original_position() {
+        let busy = [255, 64, 63, 64, 7, 0, 128, 192].map(|who| [who, OPEN, CLOSE]);
+        assert_eq!(free(&busy, 256, 540, 1, 0), [(OPEN, 7)]);
+        with_buffer(|buf| {
+            let mut mask = [0u8; 32];
+            mask[0] = 0x81;
+            mask[7] = 0x80;
+            mask[8] = 1;
+            mask[16] = 1;
+            mask[24] = 1;
+            mask[31] = 0x80;
+            assert_eq!(buf[4..SLOT_BYTES], mask);
+        });
+        // Reusing the scratch space with a smaller group must clear all the old bits.
+        assert_eq!(free(&[], 1, 540, 1, 0), [(OPEN, 0)]);
+    }
+
+    #[test]
+    fn ranks_days_together_before_limiting_the_answer() {
+        let busy = [[0, 0, DAY], [1, 0, 2 * DAY]];
+        assert_eq!(
+            free(&busy, 3, 60, 0b111, 0),
+            [
+                (2 * DAY + 540, 0),
+                (2 * DAY + 600, 0),
+                (2 * DAY + 660, 0),
+                (DAY + 540, 1),
+                (DAY + 600, 1)
+            ]
+        );
+        assert_eq!(cal_free(0, 1, 5, 0, DAY, u32::MAX, 0, 5, usize::MAX), 96);
+        assert_eq!(cal_free(0, 1, 5, 0, DAY, 1, 0, 5, 0), 0);
     }
 
     #[test]

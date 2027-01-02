@@ -133,7 +133,6 @@ export function shifted(k: Dated, grip: Grip, n: number): Dated {
 
 /** Pixels a day takes on the timeline. */
 export const ZOOM = { week: 54, month: 26, quarter: 9 } as const;
-export type Zoom = keyof typeof ZOOM;
 /**
  * The days the timeline covers: whole weeks round today, the cards and the sprints, with room to pull a bar into. A date
  * typed wrong by years does not stretch it: it goes from a year ago to two years ahead at most.

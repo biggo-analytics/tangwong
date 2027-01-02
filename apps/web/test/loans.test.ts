@@ -1,7 +1,12 @@
 import type { LoanEvent, LoanNotice, LoanView } from '@tangwong/protocol';
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../src/lib/api';
 import { HouseSession } from '../src/lib/house';
-import { loadLoans, loanText, myLoans, offersFor, owedLine, owedWith, putLoan } from '../src/lib/loans';
+import { endLoanVisit, loadLoans, loanText, myLoans, offersFor, owedLine, owedWith, putLoan } from '../src/lib/loans';
+import { me, toasts } from '../src/lib/store';
+import { LoansPane } from '../src/ui/Loans';
 import { FakeWebSocket } from './fake-ws';
 
 const loan = (over: Partial<LoanView>): LoanView => ({
@@ -33,7 +38,11 @@ beforeEach(() => {
   myLoans.value = null;
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  me.value = undefined;
+  toasts.value = [];
+  endLoanVisit();
 });
 
 describe('chip loans on the screen', () => {
@@ -90,6 +99,87 @@ describe('chip loans on the screen', () => {
     expect(owedWith('h1', 'me', 'u-b').theyOwe).toBe(50);
     expect(owedLine('h1', 'me', 'u-c')).toBe('ติดคุณ 70 ชิป · คุณติดเขา 5 ชิป');
     expect(myLoans.value.list.map((l) => l.id)).toEqual(['g', 'a', 'b', 'c', 'd', 'e', 'f']);
+  });
+
+  it('keeps pending loans and late replies separate across house switches', async () => {
+    const replies: ((response: Response) => void)[] = [];
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => replies.push(resolve)));
+    vi.stubGlobal('fetch', fetch);
+    const reply = (index: number, id: string) =>
+      replies[index]!(new Response(JSON.stringify({ loans: [loan({ id })], now: Date.now() })));
+
+    const first = loadLoans('h1');
+    const second = loadLoans('h2');
+    const current = loadLoans('h1');
+    expect(fetch).toHaveBeenCalledTimes(3);
+    reply(1, 'other');
+    expect(await second).toEqual([loan({ id: 'other' })]);
+    expect(myLoans.value).toBeNull();
+    expect(loadLoans('h1')).toBe(current);
+
+    reply(2, 'current');
+    expect(await current).toEqual([loan({ id: 'current' })]);
+    reply(0, 'stale');
+    await first;
+    expect(myLoans.value).toMatchObject({ house: 'h1', list: [loan({ id: 'current' })] });
+  });
+
+  it('starts a fresh read after a change and clears both old and pending loans when leaving', async () => {
+    const result = (id: string) => ({ loans: [loan({ id })], now: Date.now() });
+    let answer!: (r: ReturnType<typeof result>) => void;
+    const get = vi
+      .spyOn(api, 'loans')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(result('after-payment'))
+      .mockResolvedValueOnce(result('new-visit'));
+    const previous = loadLoans('h1');
+    await loadLoans('h1', true);
+    expect(myLoans.peek()?.list[0]?.id).toBe('after-payment');
+    endLoanVisit();
+    expect(myLoans.peek()).toBeNull();
+    await loadLoans('h1');
+    answer(result('before-payment'));
+    await previous;
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(myLoans.peek()?.list[0]?.id).toBe('new-visit');
+  });
+
+  it('does not reopen a previous house when accepting a loan finishes after leaving', async () => {
+    me.value = { uid: 'u-b', name: 'ผู้ยืม' } as NonNullable<typeof me.value>;
+    const pending = loan({ state: 'offer' });
+    const get = vi
+      .spyOn(api, 'loans')
+      .mockResolvedValueOnce({ loans: [pending], now: Date.now() })
+      .mockResolvedValue({ loans: [], now: Date.now() });
+    let complete!: (r: { loan: LoanView }) => void;
+    const action = new Promise<{ loan: LoanView }>((resolve) => {
+      complete = resolve;
+    });
+    const accept = vi.spyOn(api, 'loanStep').mockReturnValue(action);
+    const root = document.createElement('div');
+    const onMoved = vi.fn();
+    try {
+      await act(() => render(h(LoansPane, { houseId: 'h1', members: [], balance: 0, onMoved }), root));
+      await vi.waitFor(() => expect(root.querySelector('.loan-act .primary')).toBeTruthy());
+      await act(() => root.querySelector<HTMLButtonElement>('.loan-act .primary')!.click());
+      expect(accept).toHaveBeenCalledWith('h1', pending.id, 'accept');
+      await act(() => render(null, root));
+      endLoanVisit();
+      await loadLoans('h2');
+      complete({ loan: loan({}) });
+      await action;
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(onMoved).not.toHaveBeenCalled();
+      expect(toasts.peek()).toEqual([]);
+      expect(myLoans.peek()?.house).toBe('h2');
+    } finally {
+      await act(() => render(null, root));
+    }
   });
 
   it('loads once for calls that overlap, and keeps the server clock offset', async () => {

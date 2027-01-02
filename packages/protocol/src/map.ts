@@ -15,7 +15,7 @@ export const MAP_LATEST: MapVersion = 'v2';
  */
 export const MAP_BARE: MapVersion = 'v3';
 /** A stored or received value as a map version: anything but 'v2' and 'v3' is the old map. */
-export const mapOf = (value: unknown): MapVersion => (value === 'v2' || value === 'v3' ? value : MAP_V1);
+export const mapOf = (value: unknown): MapVersion => (value === 'v2' || value === MAP_BARE ? value : MAP_V1);
 
 /** Where a person arrives in the house's first map (map px; the client uses its own, a little different, until the house answers). */
 export const MAP_SPAWN: Readonly<Record<MapVersion, { x: number; y: number }>> = {

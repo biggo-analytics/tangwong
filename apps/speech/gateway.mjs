@@ -95,6 +95,9 @@ const skippedOf = (result, clips) => {
   return ordinals(skipped, clips.length, clips.length) && !(skipped.length && !result.partial) ? skipped : null;
 };
 
+const cites = (refs, clips, skipped) =>
+  ordinals(refs, 6, clips.length) && refs.length > 0 && !refs.some((id) => skipped.includes(id));
+
 // Proposals only. The application checks every one against the words it cites before a card changes.
 function tasksReply(result, clips, { people, cards }) {
   if (!Array.isArray(result?.tasks) || result.tasks.length > 40 || typeof result.partial !== 'boolean')
@@ -104,9 +107,7 @@ function tasksReply(result, clips, { people, cards }) {
   const tasks = [];
   for (const { clips: refs, op, card, name, who, title, text, due, stage, verdict } of result.tasks) {
     if (
-      !ordinals(refs, 6, clips.length) ||
-      !refs.length ||
-      refs.some((id) => skipped.includes(id)) ||
+      !cites(refs, clips, skipped) ||
       !OPS.includes(op) ||
       !Number.isInteger(card) ||
       card < 0 ||
@@ -136,17 +137,10 @@ function recapReply(result, clips) {
   const recap = [];
   for (const { clips: refs, kind, text } of result.recap) {
     if (
-      !Array.isArray(refs) ||
-      !refs.length ||
-      refs.length > 6 ||
-      new Set(refs).size !== refs.length ||
-      !refs.every((id) => Number.isInteger(id) && id >= 1 && id <= clips.length && !skipped.includes(id)) ||
+      !cites(refs, clips, skipped) ||
       !refs.every((id) => clips[id - 1].speaker === clips[refs[0] - 1].speaker) ||
       !RECAP_KINDS.includes(kind) ||
-      typeof text !== 'string' ||
-      !text.trim() ||
-      text.length > 180 ||
-      /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(text)
+      !phrase(text, 180)
     )
       return failure(503);
     recap.push({ clips: refs, kind, text });

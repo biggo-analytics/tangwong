@@ -126,4 +126,4 @@ scripts/               คัดลอกภาพ ตรวจสถาปั�
 - **Coverage ขั้นต่ำ**: กำหนดใน `vitest.config.ts` ของแต่ละแพ็กเกจ (`apps/web/vite.config.ts` สำหรับ web client)
   - แพ็กเกจเกม, `packages/games`, `packages/meeting` และ `packages/protocol`: lines 90, functions 90, statements 90, branches 85
   - `apps/worker`: lines 96, functions 95, statements 92, branches 85
-  - `apps/web` กำหนด lines 45%, statements 45%, branches 34%, functions 38% และกำหนด lines ใน `src/lib` ที่ 96% และ `src/modules` ที่ 80%
+  - `apps/web` กำหนด lines 63%, statements 62%, branches 52%, functions 53% และกำหนด lines ใน `src/lib` ที่ 96% และ `src/modules` ที่ 80%
