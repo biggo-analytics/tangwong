@@ -1,5 +1,18 @@
 [
   {
+    "id": "pokdeng-bot-winnings",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป๊อกเด้ง เล่นกับบอทได้ชิปไม่เกินที่ตัวเองเสี่ยง",
+      "เมื่อเล่นกับบอท ผู้เล่นได้ต่อตาไม่เกินชิปที่มีบนโต๊ะ เจ้ามือได้จากบอทรวมกันไม่เกินชิปที่มีตอนเริ่มตา ระหว่างคนด้วยกันคิดเหมือนเดิม ตาที่มีคนเดียวเล่นกับบอทไม่นับในลีก และข้อความตอนกดเริ่มใหม่บอกตรงตามที่เกิดขึ้นจริงแล้ว"
+    ],
+    "en": [
+      "Pok Deng: against bots you win no more than you risk",
+      "Against bots a player wins at most the chips they have, and a dealer at most what they started the round with. Between people nothing changes. One person alone with bots no longer counts in the league, and the start-over message is corrected."
+    ]
+  },
+  {
     "id": "github-room-history",
     "day": null,
     "kind": "fixed",
