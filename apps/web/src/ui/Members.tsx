@@ -15,7 +15,7 @@ import { lazyScreen } from '../lib/lazy-screen';
 import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
-import { ConfirmButton, Icon, Modal, Portrait, useOutsideClose } from './common';
+import { ConfirmButton, Icon, Modal, OffMark, Portrait, useOutsideClose } from './common';
 import { FightSettings } from './Fight';
 import { useHouseDay, WornBadge } from './Journal';
 import type { RolesDraft } from './RolesPanel';
@@ -387,6 +387,7 @@ export function MembersModal(props: {
                       <bdi>{m.name}</bdi>
                     )}
                     {m.uid === self.uid && <em>คุณ</em>}
+                    <OffMark house={house} uid={m.uid} />
                     <span>{online(m) ? 'ออนไลน์' : 'ออฟไลน์'}</span>
                     {owed && <small>{owed}</small>}
                     {repeated.has(m.name) && (

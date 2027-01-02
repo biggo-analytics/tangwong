@@ -13,6 +13,58 @@
     ]
   },
   {
+    "id": "builder-door-spot",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ประตูของห้องใหม่และเครื่องมือประตูอยู่ถูกที่แล้ว",
+      "ห้องพร้อมใช้มาพร้อมประตูบานเดียว หันเข้าหาทางเดินที่ใกล้ที่สุดหรืออยู่ผนังด้านล่าง และเครื่องมือประตูวางประตูตรงจุดที่ชี้ รวมถึงผนังสูงด้านล่างห้อง"
+    ],
+    "en": [
+      "Doors now go where you expect",
+      "A ready-made room comes with one door, facing the nearest corridor or on its bottom wall, and the door tool places doors where you point, including on the tall wall under a room."
+    ]
+  },
+  {
+    "id": "calendar-leave-trello",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปฏิทินบ้านมีใบลา วันหยุด และการ์ด Trello ของทีมครบแล้ว",
+      "ขอลาจากวันในปฏิทินได้เลย ใบลาที่รออนุมัติขึ้นให้คนขอและผู้อนุมัติเห็น การ์ด Trello ที่มีวันครบกำหนด งาน นัด และวันลาในพื้นที่ทีมขึ้นให้คนในห้องนั้น และปฏิทินของบอร์ดงานบอกวันหยุดกับคนที่ลาด้วย"
+    ],
+    "en": [
+      "Leave, holidays and the team's Trello cards are all in the house calendar",
+      "Ask for leave from a day of the calendar. Requests that wait show to whoever asked and whoever approves. Trello cards with a due date, tasks, appointments and leave of a team space show to the people of that room. The calendar of a task board shows holidays and who is away too."
+    ]
+  },
+  {
+    "id": "off-today-signs",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เห็นทันทีว่าวันนี้หยุดหรือใครลา",
+      "ห้องประชุม ชื่อคนบนแผนที่ ห้องส่วนตัว โต๊ะประจำ และรายชื่อในบ้านมีป้ายบอกวันหยุดและคนที่ลาวันนี้ ถ้าลาเป็นชั่วโมงจะบอกเวลา และป้ายหายเองเมื่อครบเวลา"
+    ],
+    "en": [
+      "See at once whether today is a holiday or who is on leave",
+      "Meeting rooms, names on the map, private rooms, desks and the lists of people say that it is a holiday or who is on leave today. Leave by the hour shows its time, and the sign goes away when it is over."
+    ]
+  },
+  {
+    "id": "annual-leave-by-hour",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ลาพักร้อนเป็นชั่วโมงได้",
+      "เลือกช่วงเวลา เช่น 10:00–12:00 น. แล้วหักเท่าที่ลาจริง วันทำงานหนึ่งวันนับ 8 ชั่วโมง ไม่นับพักเที่ยง 12:00–13:00 น. คนที่จัดการฟอร์มปิดได้ที่ กฎวันลา"
+    ],
+    "en": [
+      "Annual leave by the hour",
+      "Pick a time such as 10:00 to 12:00 and only those hours are taken off your days. A working day is 8 hours and lunch from 12:00 to 13:00 is not counted. Whoever manages the forms can switch it off under กฎวันลา (leave rules)."
+    ]
+  },
+  {
     "id": "camera-switch-in-call",
     "day": null,
     "kind": "improved",

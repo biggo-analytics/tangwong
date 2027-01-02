@@ -64,6 +64,7 @@ import {
   plateText,
   plotStep,
   prefabById,
+  prefabWalls,
   type Room,
   roomFloor,
   roomVoice,
@@ -534,6 +535,8 @@ export type BuildTool = 'hand' | 'land' | 'room' | 'prefab' | 'corridor' | 'door
 export interface BuildGhost {
   tool: 'land' | 'room' | 'prefab' | 'plan' | 'corridor' | 'door' | 'wall' | 'edit' | 'move';
   rect: TileRect;
+  /** prefab: the door it will come with, in tiles from the room's top-left corner. */
+  doors?: TileRect[];
   /** prefab: which ready-made room. */
   prefab?: string;
   /** plan: which whole plan (its rect is the box around all of it). */
@@ -627,6 +630,7 @@ interface Plate {
   y: number;
   wall: boolean;
   text: string;
+  owner: string | undefined;
   state: PlateState;
   mine: boolean;
 }
@@ -716,6 +720,8 @@ export class World {
   /** One viewer-scoped snapshot feeds the canvas labels and the 3D office signs. */
   projectLights?: ReadonlyMap<string, { text: string; colour: string }>;
   drawProject?: (g: CanvasRenderingContext2D, zone: string, x: number, y: number, d: number) => number;
+  /** The sign of a holiday or of people on leave, beside the name of a meeting room (ui/OffDays.tsx). Its width. */
+  drawOff?: ((g: CanvasRenderingContext2D, x: number, y: number, d: number) => number) | undefined;
   private activityHits: { tab: string; uid?: string; x: number; y: number; w: number; h: number }[] = [];
   private visiblePeer(zone: string) {
     return areaOfZone(zone) === this.c.house.area.value && (isLevel(zone) ? zone : null) === this.level;
@@ -1412,6 +1418,7 @@ export class World {
       house.office?.value,
       house.social?.value,
       house.groups.value,
+      house.off.value,
       house.meet.value,
       house.meets.value,
       house.cars.value,
@@ -3069,6 +3076,7 @@ export class World {
           y,
           wall: onWall,
           text: plateText(r),
+          owner: r.owner,
           state: !r.owner ? 'vacant' : r.locked ? 'locked' : 'open',
           mine: r.owner === uid,
         };
@@ -3526,6 +3534,20 @@ export class World {
     return this.decor.map((d) => ({ x: d.x, y: d.y }));
   }
 
+  /**
+   * Would the house refuse this because it cuts a doorway into a room that is somebody else's? (Its own rule: `doors` are
+   * the ones the step brings, `after` is the layout with the step taken.)
+   */
+  private intoOwned(doors: readonly TileRect[], after?: () => Layout): boolean {
+    const uid = this.c.me.uid;
+    const perms = this.c.house.permsOf(uid);
+    if (perms.has('build') && perms.has('seeall')) return false;
+    const rules = builderRules();
+    return (
+      rules.doorsIntoOwned(this.layout, doors, uid) || (!!after && rules.opensIntoOwned(this.layout, after(), uid))
+    );
+  }
+
   private makeGhost(tool: BuildGhost['tool'], rect: TileRect, pinned: boolean, room?: number): BuildGhost {
     const rules = builderRules();
     if ((tool === 'edit' || tool === 'move') && room !== undefined) {
@@ -3533,10 +3555,14 @@ export class World {
         tool === 'edit'
           ? rules.checkRoomEdit(this.layout, room, rect, this.anchors())
           : rules.checkRoomMove(this.layout, room, rect.x, rect.y, this.anchors());
+      if (c.ok && this.intoOwned([], () => rules.roomChanged(this.layout, room, rect, tool === 'move')))
+        return { tool, rect, room, ok: false, reason: 'room_owned', pinned };
       return { tool, rect, room, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'door') {
       const r = rules.toggleDoor(this.layout, rect.x, rect.y);
+      if (r.ok && this.intoOwned([r.rect]))
+        return { tool, rect: r.rect, ok: false, reason: 'room_owned', action: r.action, pinned };
       return r.ok
         ? { tool, rect: r.rect, ok: true, action: r.action, pinned }
         : { tool, rect: { x: rect.x, y: rect.y, w: 1, h: 1 }, ok: false, reason: r.reason, pinned };
@@ -3562,6 +3588,19 @@ export class World {
         if (spots.some((r) => feet.some((f) => overlap(f, [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE]))))
           c = { ok: false, reason: 'has_decor' };
       }
+      if (c.ok) {
+        const at = shiftPlan(plan, dx, dy);
+        const parts = at.rooms.map((r) => planRoom(r)!);
+        const doors = parts.flatMap((q) => q.doors);
+        const after = () =>
+          rules.plusBuilt(this.layout, {
+            rooms: parts.map((q) => q.rect),
+            corridors: at.corridors,
+            walls: parts.flatMap((q) => q.walls),
+            doors,
+          });
+        if (this.intoOwned(doors, after)) c = { ok: false, reason: 'room_owned' };
+      }
       return { tool, rect, plan: plan.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'prefab') {
@@ -3577,13 +3616,20 @@ export class World {
       // furniture of the house standing in the footprint (its feet), not only anchored inside it
       const px: A.Rect = [rect.x * TILE, rect.y * TILE, rect.w * TILE, rect.h * TILE];
       if (c.ok && this.decorFeet().some((f) => overlap(f, px))) c = { ok: false, reason: 'has_decor' };
-      return { tool, rect, prefab: p.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
+      const placed = rules.defaultPrefabDoors(this.layout, p, rect.x, rect.y);
+      const after = () =>
+        rules.plusBuilt(this.layout, { rooms: [rect], walls: prefabWalls(p, rect.x, rect.y), doors: placed });
+      if (c.ok && this.intoOwned(placed, after)) c = { ok: false, reason: 'room_owned' };
+      const doors = placed.map((d) => ({ ...d, x: d.x - rect.x, y: d.y - rect.y }));
+      return { tool, rect, doors, prefab: p.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'land') return this.paintGhost(pinned) ?? { tool, rect, ok: false, reason: 'bad_size', pinned };
-    const c =
+    let c: Check =
       tool === 'room'
         ? rules.checkRoom(this.layout, rect, this.anchors())
         : rules.checkCorridor(this.layout, rect, this.anchors());
+    const built = tool === 'room' ? { rooms: [rect] } : { corridors: [rect] };
+    if (c.ok && this.intoOwned([], () => rules.plusBuilt(this.layout, built))) c = { ok: false, reason: 'room_owned' };
     return { tool, rect, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
   }
 
@@ -3602,7 +3648,7 @@ export class World {
       x
         ? `${x.tool}${x.action === 'remove' ? '-' : ''}:${x.rect.x},${x.rect.y},${x.rect.w},${x.rect.h}:${x.ok ? 'ok' : x.reason}:${x.pinned ? 1 : 0}${x.tool === 'land' ? `:${this.paintCount.value}` : ''}`
         : '';
-    if (key(cur) === key(g)) return;
+    if (key(cur) === key(g) && JSON.stringify(cur?.doors) === JSON.stringify(g?.doors)) return;
     this.ghost.value = g;
     // the page's hook leaves the count of painted tiles out: it says where the land is, not how it was drawn
     this.cv.dataset.ghost = key(g).replace(/^(land[^:]*:[^:]*:[^:]*:[^:]*):\d+$/, '$1');
@@ -3698,7 +3744,7 @@ export class World {
       this.setGhost(this.makeGhost(tool, this.dragRect(tool, tile, tile), false));
     else if (tool === 'prefab') {
       if (this.prefabPick.value) this.setGhost(this.makeGhost('prefab', this.prefabRectAt(tile), false));
-    } else if (tool === 'door') this.setGhost(this.makeGhost('door', { x: tile.x, y: tile.y, w: 1, h: 1 }, true));
+    } else if (tool === 'door') this.setGhost(this.doorGhost(wx, wy, true));
     else if (tool === 'wall') this.setGhost(this.makeGhost('wall', this.wallRect(tile, tile), false));
     else if (tool === 'del') this.pickToDelete(tile);
     else if (tool === 'edit') {
@@ -3720,6 +3766,12 @@ export class World {
         this.buildGesture!.base = { x: hit.x, y: hit.y, w: hit.w, h: hit.h };
       }
     }
+  }
+
+  /** The door ghost for a pointer at this map point (see doorAim). */
+  private doorGhost(wx: number, wy: number, pinned: boolean) {
+    const at = builderRules().doorAim(this.layout, wx / TILE, wy / TILE);
+    return this.makeGhost('door', { ...at, w: 1, h: 1 }, pinned);
   }
 
   private readonly ghostRect0: TileRect = { x: 0, y: 0, w: 1, h: 1 };
@@ -3759,10 +3811,9 @@ export class World {
       if (tool === 'prefab' && w && this.prefabPick.value && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
         this.setGhost(this.makeGhost('prefab', this.prefabRectAt(this.tileAt(w.x, w.y)), false));
       else if (tool === 'door' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned) {
-        const t = this.tileAt(w.x, w.y);
-        // only walls are worth showing while hovering
-        const g = this.makeGhost('door', { x: t.x, y: t.y, w: 1, h: 1 }, false);
-        this.setGhost(g.ok ? g : null);
+        // only walls are worth showing while hovering (a wall of somebody's room shows red, with why)
+        const g = this.doorGhost(w.x, w.y, false);
+        this.setGhost(g.ok || g.reason === 'room_owned' ? g : null);
       }
       return;
     }
@@ -4025,7 +4076,7 @@ export class World {
     }
     if (gh?.tool === 'prefab' && gh.prefab) {
       // the whole room as it will look: floor, walls, door and furniture
-      const art = prefabArt(prefabById(gh.prefab)!);
+      const art = prefabArt(prefabById(gh.prefab)!, gh.doors);
       if (art) {
         g.globalAlpha = 0.78;
         g.drawImage(art, gh.rect.x * TILE, gh.rect.y * TILE);
@@ -4063,9 +4114,10 @@ export class World {
       if (!gh.ok && gh.reason) this.drawReason(g, gh.rect, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
     } else if (gh && !planned) {
       const col = gh.ok ? (gh.action === 'remove' ? '242,185,46' : '61,220,132') : '229,72,77';
-      rect(gh.rect, `rgba(${col},.32)`, `rgba(${col},${gh.pinned ? 1 : 0.7})`);
+      const box = gh.tool === 'door' ? builderRules().doorShown(this.layout, gh.rect) : gh.rect;
+      rect(box, `rgba(${col},.32)`, `rgba(${col},${gh.pinned ? 1 : 0.7})`);
       // red: say why, right under the preview (the build panel shows the same words)
-      if (!gh.ok && gh.reason) this.drawReason(g, gh.rect, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
+      if (!gh.ok && gh.reason) this.drawReason(g, box, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
       if (gh.tool === 'room') {
         // the floor inside the walls
         const f = roomFloor(gh.rect);
@@ -7256,10 +7308,16 @@ export class World {
         g.fillStyle = '#3A3F5C';
         g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
         const zone = label === meetLabel ? 'meet' : mz;
-        if (zone && this.drawProject && !this.buildMode && !this.decorMode) {
-          const x = sx + w + 3 * d;
-          const width = this.drawProject(g, zone, x, sy - h, d);
-          if (width) this.activityHits.push({ tab: `team:${zone}`, x, y: sy - h, w: width, h });
+        if (zone && !this.buildMode && !this.decorMode) {
+          let x = sx + w + 3 * d;
+          const y = sy - h;
+          const width = this.drawProject?.(g, zone, x, y, d);
+          if (width) {
+            this.activityHits.push({ tab: `team:${zone}`, x, y, w: width, h });
+            x += width + 3 * d;
+          }
+          const off = this.drawOff?.(g, x, y, d);
+          if (off) this.activityHits.push({ tab: 'cal', x, y, w: off, h });
         }
       }
 
@@ -7288,7 +7346,8 @@ export class World {
       this.plateBoxes = [];
       for (const p of this.plates) {
         const ic = 14 * d;
-        const tw = g.measureText(p.text).width;
+        const text = house.named(p.text, p.owner);
+        const tw = g.measureText(text).width;
         const w = 9 * d + ic + 6 * d + tw + 11 * d;
         const h = 24 * d;
         const sx = Math.round(p.x * S - ox - (p.wall ? 0 : w / 2));
@@ -7333,7 +7392,7 @@ export class World {
         for (const path of plateIcon(vacant ? 'key' : p.state === 'locked' ? 'lock' : 'unlock')) g.stroke(path);
         g.restore();
         g.fillStyle = vacant ? '#1d6b3e' : '#252a47';
-        g.fillText(p.text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
+        g.fillText(text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
       }
 
       // test hook: where each plate is on screen (client px, its middle): room:x,y
@@ -7423,7 +7482,7 @@ export class World {
           if (!pic) continue;
           const p = pic.p;
           const table = deskTable(p, this.decor);
-          const name = (gift ? '🎁 ' : '') + (k.ownerName || 'โต๊ะประจำ');
+          const name = (gift ? '🎁 ' : '') + house.named(k.ownerName || 'โต๊ะประจำ', k.owner);
           const w = g.measureText(name).width + 10 * d;
           const h = 12 * d;
           // the middle of the table's front edge (the chair's middle when the chair has no table)
@@ -7682,6 +7741,8 @@ export class World {
             ink: '#372312',
           });
         if (p.label) badges.push({ text: p.label, bg: '#FBEFC9', ink: '#4A3A1C', edge: '#D9B35A' });
+        const leave = house.off.value.who.get(p.uid);
+        if (leave) badges.push({ text: leave, bg: '#8a6d00', ink: '#fff' });
         if (marks) {
           const hand = marks.hands.get(p.uid);
           if (p.uid === marks.speaker) badges.push({ text: 'ตาพูด', bg: GOLD, ink: '#2A2210' });

@@ -125,6 +125,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     DrawGuessModal: 6,
     // the public news page with its daily summary (docs/updates.md): nobody in a house downloads it
     Updates: 8,
+    // who is on leave today and the holiday (ADR 0058): fetched while something is off in the coming days
+    OffDays: 2,
   };
   const lazySizes = new Map();
   const startup = read('startup.js').toString();
@@ -256,8 +258,9 @@ test('the first page, player client, owner tools, house festivals, optional team
       uploads += bytes;
       continue;
     }
-    // Days as text and weeks as rows of bars, and carrying something with a mouse or a finger: shared by the views of a board
-    // and the calendar (ADR 0057). It comes with one of the two, never in the shell.
+    // Days as text and weeks as rows of bars, asking the house for the days on show, and carrying something with a mouse or a
+    // finger: shared by the views of a board and the calendar (ADR 0057, 0058). It comes with one of the two, never in the
+    // shell.
     if (/^drag-[\w-]+\.js$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       carry += bytes;
@@ -312,8 +315,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     const bytes = lazySizes.get(screen);
     assert.ok(bytes > 0 && bytes <= limit * 1024, `${screen} on-demand JS + CSS gzip: ${bytes} bytes`);
   }
-  // 181 KiB: the gallery card and drawn cover of สีไหนเอ่ย put the first page 69 B over 180 KiB (2027-01-01)
-  assert.ok(entry > 0 && entry <= 181 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  // 182 KiB: the builder's owned-room rule and door aim in the first page's map engine, 181.4 KiB on Node 24 (2027-01-01)
+  assert.ok(entry > 0 && entry <= 182 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
   // 5 KiB: the review shows the message as Slack will lay it out, and copies it with that layout (2026-12-30)
   assert.ok(meetingReview > 0 && meetingReview <= 5 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
@@ -350,8 +353,10 @@ test('the first page, player client, owner tools, house festivals, optional team
   // 728 KiB: 724 KiB was full again after the leave flow and stumps fixes, and the measured house clock adds 49 B over it (2027-01-01)
   // 737 KiB: the สีไหนเอ่ย table, loaded on demand, adds about 9 KiB (2027-01-01)
   // 740 KiB: the warning when furniture closes a way, loaded with decorating, adds about 3 KiB (2027-01-01)
-  // 743 KiB: GitHub rows now ship with chat (they arrived after the history and left it scrolled up), about 2.5 KiB (2027-01-01)
-  assert.ok(total <= 743 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 742 KiB: the builder's owned-room rule and door aim add about 1.4 KiB to the player client (2027-01-01)
+  // 743 KiB: leave and holidays at the rooms and beside people (ADR 0058) add about 0.7 KiB to the lists and the map (2027-01-01)
+  // 746 KiB: GitHub rows now ship with chat (they arrived after the history and left it scrolled up), about 2.5 KiB (2027-01-02)
+  assert.ok(total <= 746 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);

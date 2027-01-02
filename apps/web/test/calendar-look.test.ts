@@ -7,6 +7,7 @@ import { startAgenda } from '../src/ui/calendar/agenda';
 import { carried, draftOf, entryOf, whyNot } from '../src/ui/calendar/data';
 import { partsOf } from '../src/ui/calendar/Hours';
 import {
+  asksMe,
   daysText,
   endOf,
   iconOf,
@@ -16,6 +17,8 @@ import {
   labelOf,
   layerOf,
   look,
+  meets,
+  openOf,
   rangeOf,
   setLook,
   shows,
@@ -24,7 +27,7 @@ import {
   touches,
   whenOf,
 } from '../src/ui/calendar/look';
-import { isOff, spansOf } from '../src/ui/calendar/Month';
+import { isOff, offClass, spansOf } from '../src/ui/calendar/Month';
 
 // What the calendar page works out by itself (ADR 0057). 4 January 2027 is a Monday.
 
@@ -83,6 +86,10 @@ describe('what I choose to see', () => {
     }
     expect(layerOf({ k: 'daily' })).toBe('room');
     expect(layerOf({ k: 'check' })).toBe('task');
+    // what a team room has stands with the same things of the house; Trello is a group of its own
+    expect((['team', 'job', 'trello'] as const).map((k) => layerOf({ k }))).toEqual(['meet', 'task', 'trello']);
+    expect(kindName({ k: 'team' })).toBe('นัดของทีม');
+    expect(kindName({ k: 'team', list: 'เพจร้าน' })).toBe('แผนเนื้อหา');
   });
 
   it('hides a group, or everything that is not mine', () => {
@@ -96,6 +103,22 @@ describe('what I choose to see', () => {
     expect(shows(entry({ my: 'no' }), mine)).toBe(false);
     expect(shows(whole({ k: 'holiday' }), mine)).toBe(true);
     expect(shows(whole({ k: 'day' }), mine)).toBe(true);
+    // leave of others only while I have to say something about it
+    expect(shows(whole({ k: 'leave' }), mine)).toBe(false);
+    expect(shows(whole({ k: 'leave', wait: true }), mine)).toBe(true);
+  });
+
+  it('knows who has the next word about leave that is not agreed to', () => {
+    const leave = (over: Partial<CalEntry>) => whole({ k: 'leave', ...over });
+    const cases: [CalEntry, asks: boolean, says: string][] = [
+      [entry({ my: 'ask' }), true, 'รอคุณตอบ'],
+      [entry({ my: 'yes' }), false, ''],
+      [leave({}), false, ''],
+      [leave({ wait: true }), true, 'รอคุณอนุมัติ'],
+      [leave({ wait: true, mine: true }), false, 'รออนุมัติ'],
+      [leave({ wait: 'back', mine: true }), true, 'รอคุณแก้ไข'],
+    ];
+    for (const [e, asks, says] of cases) expect([asksMe(e), openOf(e)], says).toEqual([asks, says]);
   });
 
   it('is kept on the device, and anything strange in there is passed over', async () => {
@@ -137,6 +160,26 @@ describe('an entry', () => {
     expect(whenOf(whole({ days: 2 }))).toBe('จันทร์ 4 ม.ค. 2570 ถึง อังคาร 5 ม.ค. 2570');
     expect(whenOf(whole({ k: 'card' }))).toBe('ครบกำหนดวันจันทร์ 4 ม.ค. 2570');
     expect(whenOf(entry({ k: 'card', t1: 1020, mins: 0 }))).toBe('ครบกำหนดวันจันทร์ 4 ม.ค. 2570 ก่อน 17:00 น.');
+    expect(whenOf(entry({ k: 'trello', t1: 1020, mins: 0 }))).toBe('ครบกำหนดวันจันทร์ 4 ม.ค. 2570 ก่อน 17:00 น.');
+    expect(whenOf(whole({ k: 'job' }))).toBe('ครบกำหนดวันจันทร์ 4 ม.ค. 2570');
+  });
+
+  it('knows what falls into the same time', () => {
+    const noon = entry({ k: 'leave', t1: 600, mins: 120 });
+    const both = (a: CalEntry, b: CalEntry) => {
+      expect(meets(b, a)).toBe(meets(a, b));
+      return meets(a, b);
+    };
+    expect(both(entry({ t1: 660 }), noon)).toBe(true);
+    // one ends as the other begins
+    expect(both(entry({ t1: 720 }), noon)).toBe(false);
+    expect(both(entry({ day: '2027-01-05', t1: 660 }), noon)).toBe(false);
+    // past midnight into the morning of the day after
+    expect(both(entry({ t1: 1380, mins: 180 }), entry({ day: '2027-01-05', t1: 60, mins: 30 }))).toBe(true);
+    // whole days meet everything in them, and a task is due all day
+    expect(both(whole({ k: 'leave', days: 2 }), entry({ day: '2027-01-05' }))).toBe(true);
+    expect(both(whole({ k: 'leave', days: 2 }), entry({ day: '2027-01-06' }))).toBe(false);
+    expect(both(entry({ k: 'trello', t1: 1020, mins: 0 }), noon)).toBe(true);
   });
 
   it('has a name with everything that its colour and its place say', () => {
@@ -146,6 +189,12 @@ describe('an entry', () => {
     );
     expect(labelOf(entry({ k: 'card', title: 'ส่งแบบ', t1: 1020, board: 'บอร์ดทีม', done: true }))).toBe(
       'ส่งแบบ, จันทร์ 4 มกราคม, การ์ดครบกำหนด, บอร์ดทีม, เสร็จแล้ว',
+    );
+    expect(labelOf(whole({ k: 'trello', title: 'ตรวจงาน', board: 'งานลูกค้า', list: 'กำลังทำ' }))).toBe(
+      'ตรวจงาน, จันทร์ 4 มกราคม, การ์ด Trello, งานลูกค้า, กำลังทำ',
+    );
+    expect(labelOf(entry({ k: 'leave', title: 'มด ขอลาพักร้อน', t1: 600, mins: 120, wait: true }))).toBe(
+      'มด ขอลาพักร้อน, จันทร์ 4 มกราคม 10:00–12:00 น., ลางาน, รอคุณอนุมัติ',
     );
   });
 
@@ -189,6 +238,8 @@ describe('an entry', () => {
       true,
       true,
     ]);
+    // a holiday has its own colour, and stays one on a weekday that the house does not work
+    expect(['04', '06', '09'].map((d) => offClass(`2027-01-${d}`, p))).toEqual(['', ' off hol', ' off']);
     // a house that works on Sundays and not on Mondays
     expect(isOff('2027-01-10', { off: new Map(), week: [0, 2, 3, 4, 5, 6] })).toBe(false);
     expect(isOff('2027-01-04', { off: new Map(), week: [0, 2, 3, 4, 5, 6] })).toBe(true);

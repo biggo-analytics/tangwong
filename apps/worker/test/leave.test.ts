@@ -217,7 +217,13 @@ it('refuses with a reason, lets the person cancel a waiting request, and checks 
   expect(await err(s.cm)).toBe('lv_balance');
   ask(biz.id, { from: monday(5), to: monday(6) }); // a Saturday and a Sunday
   expect(await err(s.cm)).toBe('lv_noworkday');
-  ask(t('ลาพักร้อน').id, { part: 'hours', t1: '13:00', t2: '16:00', to: monday() });
+  const vac = t('ลาพักร้อน');
+  expect(vac.hourly).toBe(true);
+  const { cfg } = await state(s.co);
+  const types = cfg.types.map((x) => (x.id === vac.id ? { ...x, hourly: false } : x));
+  lv(s.co, { op: 'cfg', on: true, types, steps: cfg.steps, room: cfg.room });
+  await state(s.co);
+  ask(vac.id, { part: 'hours', t1: '13:00', t2: '16:00', to: monday() });
   expect(await err(s.cm)).toBe('lv_hourly');
   ask(biz.id, { from: monday(2), to: monday(2), part: 'hours', t1: '13:00', t2: '16:00' });
   await s.cb.next('lv.notices');

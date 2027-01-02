@@ -63,6 +63,8 @@ export interface ProviderData {
       url: string;
       list: string;
       due?: string;
+      /** The due date was ticked off on Trello. */
+      done?: boolean;
       members: string[];
       checks: { id: string; title: string; done: boolean }[];
     }[];

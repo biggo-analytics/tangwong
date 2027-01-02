@@ -42,6 +42,9 @@ export const spansOf = (rows: readonly CalEntry[]) =>
   rows.map((item) => ({ item, span: { from: item.day, to: endOf(item) }, rank: rankOf(item) }));
 export const isOff = (day: string, { off, week }: Pick<GridProps, 'off' | 'week'>) =>
   off.has(day) || !week.includes((weekday(day) + 1) % 7);
+/** The class of a day that the house does not work. A holiday has its own colour. */
+export const offClass = (day: string, p: Pick<GridProps, 'off' | 'week'>) =>
+  p.off.has(day) ? ' off hol' : isOff(day, p) ? ' off' : '';
 
 /** The arrow keys walk through the days of a month; the day they reach is in view and has the focus. */
 function useWalk(day: string, onDay: (day: string) => void) {
@@ -161,7 +164,7 @@ export function Month(p: GridProps & { onOpenDay: (day: string, at: Anchor) => v
                   <button
                     type="button"
                     key={d}
-                    class={`cal-cell${d === now ? ' today' : ''}${d.slice(0, 7) === day.slice(0, 7) ? '' : ' out'}${isOff(d, p) ? ' off' : ''}${d === aim ? ' aim' : ''}`}
+                    class={`cal-cell${d === now ? ' today' : ''}${d.slice(0, 7) === day.slice(0, 7) ? '' : ' out'}${offClass(d, p)}${d === aim ? ' aim' : ''}`}
                     style={{ '--i': i }}
                     data-day={d}
                     tabIndex={d === day ? 0 : -1}
@@ -227,8 +230,14 @@ function useSwipe(turn: (by: 1 | -1) => void) {
   };
 }
 
+/** What can be made on a day: an appointment, and leave in a house that uses the form. */
+interface Makes {
+  onAdd?: ((at: Spot) => void) | undefined;
+  onLeave?: ((at: Spot) => void) | undefined;
+}
+
 /** A month on a narrow page, or one week of it: a dot for each kind of entry. With `list` the day that is picked is under it. */
-export function Dots(p: GridProps & { weeks?: string[][]; list?: boolean; onAdd?: (at: Spot) => void }) {
+export function Dots(p: GridProps & Makes & { weeks?: string[][]; list?: boolean }) {
   const { day, now, rows } = p;
   const { box, onKeyDown } = useWalk(day, p.onDay);
   const swipe = useSwipe((by) => p.onDay(p.weeks ? calPlus(day, 7 * by) : firstOfMonth(day, by)));
@@ -250,7 +259,7 @@ export function Dots(p: GridProps & { weeks?: string[][]; list?: boolean; onAdd?
                 <button
                   type="button"
                   key={d}
-                  class={`cal-dday${d === now ? ' today' : ''}${out ? ' out' : ''}${isOff(d, p) ? ' off' : ''}`}
+                  class={`cal-dday${d === now ? ' today' : ''}${out ? ' out' : ''}${offClass(d, p)}`}
                   data-day={d}
                   tabIndex={d === day ? 0 : -1}
                   aria-pressed={d === day}
@@ -272,20 +281,41 @@ export function Dots(p: GridProps & { weeks?: string[][]; list?: boolean; onAdd?
         ))}
       </div>
       {p.list && (
-        <DayList day={day} now={now} rows={rows.filter((e) => touches(e, day))} onEntry={p.onEntry} onAdd={p.onAdd} />
+        <>
+          <Holidays {...p} />
+          <DayList
+            day={day}
+            now={now}
+            rows={rows.filter((e) => touches(e, day))}
+            onEntry={p.onEntry}
+            onAdd={p.onAdd}
+            onLeave={p.onLeave}
+          />
+        </>
       )}
     </>
   );
 }
 
+/** The holidays of a month by name, where its days have no room for one. */
+function Holidays({ off, day, onDay }: GridProps) {
+  const days = [...off].filter(([d]) => d.slice(0, 7) === day.slice(0, 7));
+  if (!days.length) return null;
+  return (
+    <div class="cal-hols">
+      <Icon name="sun" />
+      {days.map(([d, name]) => (
+        <button type="button" key={d} aria-pressed={d === day} onClick={() => onDay(d)}>
+          <b>{calDay(d)}</b> {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** All of one day as a list. */
-export function DayList(p: {
-  day: string;
-  now: string;
-  rows: CalEntry[];
-  onEntry: OnEntry;
-  onAdd?: ((at: Spot) => void) | undefined;
-}) {
+export function DayList(p: Makes & { day: string; now: string; rows: CalEntry[]; onEntry: OnEntry }) {
+  const { onAdd, onLeave } = p;
   return (
     <section class="cal-dayl" aria-label={longDay(p.day, p.now)}>
       <h3 class={p.day === p.now ? 'today' : ''}>
@@ -301,11 +331,19 @@ export function DayList(p: {
       ) : (
         <p class="muted">{p.day === p.now ? 'วันนี้ว่าง' : 'ว่างทั้งวัน'}</p>
       )}
-      {p.onAdd && (
-        <button type="button" class="btn sm" onClick={() => p.onAdd?.({ day: p.day })}>
-          <Icon name="plus" />
-          เพิ่มในวันนี้
-        </button>
+      {onAdd && (
+        <div class="cal-make">
+          <button type="button" class="btn sm" onClick={() => onAdd({ day: p.day })}>
+            <Icon name="plus" />
+            เพิ่มในวันนี้
+          </button>
+          {onLeave && (
+            <button type="button" class="btn sm" onClick={() => onLeave({ day: p.day })}>
+              <Icon name="coffee" />
+              ขอลา
+            </button>
+          )}
+        </div>
       )}
     </section>
   );
